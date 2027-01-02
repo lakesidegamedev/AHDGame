@@ -24,11 +24,16 @@ const finiteOr = (v: number | undefined, fallback: number): number =>
 export function educationIndexTarget(input: {
   universityEnrollment?: number;
   spendingResponse: number;
+  educationSpendingScaleMult?: number;
 }): number {
   const enrollment = clamp(finiteOr(input.universityEnrollment, 45), 0, 100);
-  const spending =
-    clamp(finiteOr(input.spendingResponse, NEUTRAL_EDUCATION_SPENDING_RESPONSE), 0, 100) -
-    NEUTRAL_EDUCATION_SPENDING_RESPONSE;
+  const scaleMult = clamp(finiteOr(input.educationSpendingScaleMult, 1), 0.85, 1.15);
+  const effectiveSpending = clamp(
+    finiteOr(input.spendingResponse, NEUTRAL_EDUCATION_SPENDING_RESPONSE) * scaleMult,
+    0,
+    100
+  );
+  const spending = effectiveSpending - NEUTRAL_EDUCATION_SPENDING_RESPONSE;
   return clamp(5 + 0.6 * enrollment + 0.25 * spending, ...EDUCATION_INDEX_BOUNDS);
 }
 

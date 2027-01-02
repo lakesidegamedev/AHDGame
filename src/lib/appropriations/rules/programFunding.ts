@@ -32,6 +32,7 @@ const HEALTHCARE_RESET_FAMILY_IDS: ReadonlySet<string> = new Set([
   "L20",
   "L21",
   "L51",
+  "L90",
 ]);
 
 const EDUCATION_RESET_FAMILY_IDS: ReadonlySet<string> = new Set([
@@ -40,17 +41,11 @@ const EDUCATION_RESET_FAMILY_IDS: ReadonlySet<string> = new Set([
   "L12",
   "L13",
   "L14",
+  "L91",
 ]);
 
 function isResetFamilyId(id: string): boolean {
-  return (
-    id.length === 3 &&
-    id.charCodeAt(0) === 76 &&
-    id.charCodeAt(1) >= 48 &&
-    id.charCodeAt(1) <= 57 &&
-    id.charCodeAt(2) >= 48 &&
-    id.charCodeAt(2) <= 57
-  );
+  return /^L\d{2,3}$/.test(id);
 }
 
 /** Consumer-market accounts for reviewed programs with a separately booked annual allocation. */

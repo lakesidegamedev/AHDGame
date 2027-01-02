@@ -12,6 +12,8 @@
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { BankLoan } from "@/lib/db/types/bank";
+import { getCountryIdForCurrency, type CurrencyCode } from "@/lib/constants/currencies";
+import { lawLever, type LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import { createNotification } from "@/lib/notifications";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { createSystemNewsPost } from "@/lib/news";
@@ -79,7 +81,11 @@ const ZERO: SupervisionSummary = {
   errors: [],
 };
 
-export async function processBankSupervision(db: Db, turn: number): Promise<SupervisionSummary> {
+export async function processBankSupervision(
+  db: Db,
+  turn: number,
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>
+): Promise<SupervisionSummary> {
   const summary: SupervisionSummary = { ...ZERO, errors: [] };
 
   const corps = await corporationsCollection(db)
@@ -87,10 +93,17 @@ export async function processBankSupervision(db: Db, turn: number): Promise<Supe
     .project<
       Pick<
         Corporation,
-        "_id" | "name" | "userId" | "liquidCapital" | "bankCharter" | "bankPropBookRevision"
+        | "_id"
+        | "name"
+        | "countryId"
+        | "userId"
+        | "liquidCapital"
+        | "bankCharter"
+        | "bankPropBookRevision"
       >
     >({
       name: 1,
+      countryId: 1,
       userId: 1,
       liquidCapital: 1,
       bankCharter: 1,
@@ -115,6 +128,8 @@ export async function processBankSupervision(db: Db, turn: number): Promise<Supe
     if (charter.lastSupervisionTurn === turn) continue;
 
     try {
+      const countryId = corp.countryId ?? getCountryIdForCurrency(charter.currency as CurrencyCode);
+      const capitalOffsetPp = lawLever(lawLeversByCountry?.get(countryId), "bankCapitalOffsetPp");
       const position = assessCapital({
         cashReserves: getCashReserves(charter),
         totalLoans: charter.totalLoans ?? 0,
@@ -122,6 +137,7 @@ export async function processBankSupervision(db: Db, turn: number): Promise<Supe
         propBookMarkValue: charter.propBookMarkValue ?? 0,
         sovereignTreasuryMarkValue: charter.sovereignTreasuryMarkValue ?? 0,
         bookTranches: tranchesByBank.get(corp._id.toString()),
+        capitalOffsetPp,
       });
       summary.banksAssessed += 1;
 
@@ -181,7 +197,7 @@ export async function processBankSupervision(db: Db, turn: number): Promise<Supe
               : standing === "stressed"
                 ? "Bank failed its stress test"
                 : "Bank capital restored",
-          message: supervisionMessage(corp.name, standing, position, turn),
+          message: supervisionMessage(corp.name, standing, position, turn, capitalOffsetPp),
           metadata: { corporationId: corp._id.toHexString() },
         });
       }
@@ -205,10 +221,11 @@ function supervisionMessage(
   bankName: string,
   standing: CapitalStanding,
   position: ReturnType<typeof assessCapital>,
-  turn: number
+  turn: number,
+  capitalOffsetPp = 0
 ): string {
   if (standing === "undercapitalized") {
-    const shortfall = capitalShortfall(position);
+    const shortfall = capitalShortfall(position, capitalOffsetPp);
     return `${bankName} is below the minimum capital requirement. Post ${shortfall.toLocaleString()} more capital by turn ${turn + RECAP_GRACE_TURNS} or the charter is revoked.`;
   }
   if (standing === "stressed") {

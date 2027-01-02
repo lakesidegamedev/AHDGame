@@ -4,7 +4,11 @@ import type { State } from "@/lib/db/types/state";
 import type { CommodityPrice, GameConfig } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Tariff } from "@/lib/db/types/tariff";
-import { crossBorderFreightCost, type LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
+import {
+  crossBorderFreightCost,
+  lawLever,
+  type LawLevers,
+} from "@/lib/resetLegislation/rules/lawLevers";
 import { marketAtLeast } from "@/lib/market/featureFlag";
 import {
   settleFreightNetwork,
@@ -57,6 +61,29 @@ export interface FreightSettlementInputs {
     CommodityType,
     ReadonlyMap<string, ReadonlyMap<string, number>>
   >;
+}
+
+/** Raw extractive commodities subject to L78 rawExportFrictionMult on cross-border exports. */
+export const RAW_EXTRACTIVE_EXPORT_COMMODITIES: ReadonlySet<CommodityType> = new Set([
+  "oil",
+  "natural_gas",
+  "coal",
+  "iron",
+  "rare_earth",
+  "timber",
+]);
+
+/** Cross-border freight multiplier combining general trade freight and L78 raw export friction. */
+export function crossBorderCommodityFreightCost(
+  lawLeversByCountry: ReadonlyMap<string, Partial<LawLevers>> | undefined,
+  commodity: CommodityType,
+  origin: string | undefined,
+  destination: string | undefined
+): number {
+  if (!origin || !destination || origin === destination) return 1;
+  const base = crossBorderFreightCost(lawLeversByCountry, origin, destination);
+  if (!RAW_EXTRACTIVE_EXPORT_COMMODITIES.has(commodity)) return base;
+  return base * lawLever(lawLeversByCountry?.get(origin), "rawExportFrictionMult");
 }
 
 export interface FreightSettlementOutcome {
@@ -147,6 +174,8 @@ export async function runFreightSettlementPhase(
           )
         );
       },
+      foreignShippingCostMultiplier: (commodity, exporter, importer) =>
+        crossBorderCommodityFreightCost(inputs.lawLeversByCountry, commodity, exporter, importer),
       tariffRatePct: (commodity, exporter, importer) => {
         const key = `${commodity}\0${exporter}\0${importer}`;
         const cached = tariffCache.get(key);

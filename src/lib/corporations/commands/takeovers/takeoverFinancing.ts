@@ -8,8 +8,13 @@ import { loadBankingPolicy } from "@/lib/banking/policy";
 import { loadAcquisitionStanding, originateLoan } from "@/lib/banking/lending";
 import { quoteLoanOrigination } from "@/lib/banking/rules/loanFees";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
+import type { CountryId } from "@/lib/constants/countries";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
 import {
+  effectiveLboMaxDebtToEbitda,
   evaluateLeveragedBuyout,
   LBO_MAX_DEBT_TO_EBITDA,
   LBO_MIN_BUYER_EQUITY_SHARE,
@@ -17,12 +22,23 @@ import {
   type LboRejection,
 } from "@/lib/corporations/rules/leveragedBuyout";
 
-const REFUSALS: Record<LboRejection, string> = {
-  invalid_purchase_price: "There is nothing left to buy, so no loan is needed.",
-  insufficient_equity_share: `Your company must pay at least ${LBO_MIN_BUYER_EQUITY_SHARE * 100}% of the price from its own cash.`,
-  leverage_cap_exceeded: `The two companies together would owe more than ${LBO_MAX_DEBT_TO_EBITDA} times what they earn in a year.`,
-  insufficient_interest_coverage: `The two companies together must earn at least ${LBO_MIN_INTEREST_COVERAGE} times their yearly interest.`,
-};
+function refusalMessage(reason: LboRejection, takeoverPremiumOffsetPp = 0): string {
+  switch (reason) {
+    case "invalid_purchase_price":
+      return "There is nothing left to buy, so no loan is needed.";
+    case "insufficient_equity_share":
+      return `Your company must pay at least ${LBO_MIN_BUYER_EQUITY_SHARE * 100}% of the price from its own cash.`;
+    case "leverage_cap_exceeded": {
+      const maxLeverage =
+        takeoverPremiumOffsetPp === 0
+          ? LBO_MAX_DEBT_TO_EBITDA
+          : effectiveLboMaxDebtToEbitda(takeoverPremiumOffsetPp);
+      return `The two companies together would owe more than ${maxLeverage} times what they earn in a year.`;
+    }
+    case "insufficient_interest_coverage":
+      return `The two companies together must earn at least ${LBO_MIN_INTEREST_COVERAGE} times their yearly interest.`;
+  }
+}
 
 export interface TakeoverLender {
   id: string;
@@ -74,14 +90,34 @@ export async function financeTakeover(
     principal: number;
     termTurns: number;
     turn: number;
+    /** Preloaded target-country takeover premium offset (pp); avoids an extra budget read. */
+    takeoverPremiumOffsetPp?: number;
   }
 ): Promise<{ ok: true; liquidCapital: number; loanId: ObjectId } | { ok: false; error: string }> {
   const { buyer, targetId } = input;
   if (input.bankCorporationId.equals(targetId))
     return { ok: false, error: "The company you are buying cannot lend you the price." };
   const currency = resolveCorpLiquidCurrencyCode(buyer) as CurrencyCode;
-  const standing = await loadAcquisitionStanding(db, buyer._id, targetId, currency, input.turn);
+  const [standing, targetDoc] = await Promise.all([
+    loadAcquisitionStanding(db, buyer._id, targetId, currency, input.turn),
+    input.takeoverPremiumOffsetPp === undefined
+      ? corporationsCollection(db).findOne({ _id: targetId }, { projection: { countryId: 1 } })
+      : Promise.resolve(null),
+  ]);
   if (!standing) return { ok: false, error: "The target company is unavailable." };
+  let takeoverPremiumOffsetPp = input.takeoverPremiumOffsetPp;
+  if (takeoverPremiumOffsetPp === undefined) {
+    const budgetCol = federalBudgetCollection(db);
+    const targetCountry = (targetDoc?.countryId ?? buyer.countryId) as CountryId;
+    const budget =
+      typeof budgetCol?.findOne === "function"
+        ? await budgetCol.findOne(
+            { _id: getNationalBudgetId(targetCountry) },
+            { projection: { lawLevers: 1 } }
+          )
+        : null;
+    takeoverPremiumOffsetPp = lawLever(budget?.lawLevers, "takeoverPremiumOffsetPp");
+  }
   const originated = await originateLoan(
     db,
     input.bankCorporationId,
@@ -103,9 +139,10 @@ export async function financeTakeover(
     existingBuyerDebt: standing.buyer.debt,
     existingTargetDebt: standing.target.debt,
     annualInterestRate: loan.ratePercent / 100,
+    takeoverPremiumOffsetPp,
   });
   const [reason] = decision.rejectionReasons;
-  if (reason) return { ok: false, error: REFUSALS[reason] };
+  if (reason) return { ok: false, error: refusalMessage(reason, takeoverPremiumOffsetPp) };
   const funded = await corporationsCollection(db).findOne(
     { _id: buyer._id },
     { projection: { liquidCapital: 1 } }

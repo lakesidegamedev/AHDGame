@@ -233,7 +233,9 @@ export async function buildProducerTurnDemand(
   const physicalScratch = createProducerPhysicalScratch(
     env.lookups?.automationPolicyByCountry,
     sharedCache?.payrollRates ??
-      createSectorPayrollRates(wagesEnabledLabour, env.currentTurn, env.currentYear)
+      createSectorPayrollRates(wagesEnabledLabour, env.currentTurn, env.currentYear),
+    env.lookups?.lawLeversByCountry,
+    env.lookups?.lawLeversByState
   );
   // Consumer-driven economy switches: all opt-in (default 0) and independently toggleable.
   const consumerShare =

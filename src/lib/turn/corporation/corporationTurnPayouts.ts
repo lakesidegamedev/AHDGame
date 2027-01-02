@@ -388,6 +388,7 @@ async function settleCorporationTurnPayoutsWork(
     currentYear,
     corpSnapshots,
     corpById: lookups.corpById,
+    lawLeversByCountry: lookups.lawLeversByCountry,
     mark,
   });
   if (soeSweepAudit) corpAuditEntries.push(soeSweepAudit);

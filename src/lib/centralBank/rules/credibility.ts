@@ -22,6 +22,8 @@ export function stanceMatchesTaylorTarget(params: {
   alignment?: ChairAlignment | null;
   /** Present for AI-run national chairs: judge against the activity rule they follow. */
   activity?: ChairActivityInputs;
+  /** Legislated central-bank mandate inflation weight multiplier (neutral 1). */
+  cbInflationWeightMult?: number;
 }): boolean {
   const targetRate = params.activity
     ? computeNppChairActivityTarget({
@@ -30,6 +32,7 @@ export function stanceMatchesTaylorTarget(params: {
         targetInflation: params.targetInflation,
         activity: params.activity,
         alignment: params.alignment,
+        cbInflationWeightMult: params.cbInflationWeightMult,
       })
     : computeNppChairRateTarget({
         neutralRate: params.neutralRate,
@@ -37,6 +40,7 @@ export function stanceMatchesTaylorTarget(params: {
         targetInflation: params.targetInflation,
         gdpGrowth: params.gdpGrowth,
         alignment: params.alignment,
+        cbInflationWeightMult: params.cbInflationWeightMult,
       });
   return Math.abs(params.primeRate - targetRate) < CREDIBILITY_TARGET_BAND;
 }

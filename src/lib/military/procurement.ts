@@ -65,16 +65,24 @@ export function militaryPriceAnchor(
  *
  * Pure: RecruitPanel must compute the same price without pulling `mongodb`.
  */
+function clampPurchaseCostMult(lawPurchaseCostMult = 1): number {
+  return Number.isFinite(lawPurchaseCostMult)
+    ? Math.max(0.8, Math.min(1.2, lawPurchaseCostMult))
+    : 1;
+}
+
 export function unitPurchasePrice(
   archetype: { cost: number },
   countryId: string,
   gdp: number | null | undefined,
-  baselineGdp?: number | null
+  baselineGdp?: number | null,
+  lawPurchaseCostMult = 1
 ): number | null {
   const anchor = militaryPriceAnchor(gdp, baselineGdp);
   if (anchor == null) return null;
   const scale = MILITARY_COUNTRY_SCALE[countryId as CountryId] ?? 1;
-  return Math.round(anchor * (archetype.cost / ARCHETYPE_COST_GDP_DIVISOR) * scale);
+  const mult = clampPurchaseCostMult(lawPurchaseCostMult);
+  return Math.round(anchor * (archetype.cost / ARCHETYPE_COST_GDP_DIVISOR) * scale * mult);
 }
 
 /**
@@ -90,8 +98,8 @@ export const UPGRADE_COST_SHARE: Record<1 | 2 | 3, number> = { 1: 0.25, 2: 0.35,
 /**
  * What the treasury pays to raise one unit's tech tier by one step.
  *
- * Priced through the same GDP-share model as `unitPurchasePrice` — same divisor, same
- * country cost scale — so building and modernising are quoted in one currency-agnostic
+ * Priced through the same GDP-share model as `unitPurchasePrice` - same divisor, same
+ * country cost scale - so building and modernising are quoted in one currency-agnostic
  * unit and can be compared directly by a player deciding between them.
  *
  * Returns null on a missing or non-positive GDP, and callers MUST refuse rather than
@@ -102,14 +110,18 @@ export function unitUpgradePrice(
   countryId: string,
   gdp: number | null | undefined,
   targetTier: 1 | 2 | 3,
-  baselineGdp?: number | null
+  baselineGdp?: number | null,
+  lawPurchaseCostMult = 1
 ): number | null {
   const anchor = militaryPriceAnchor(gdp, baselineGdp);
   if (anchor == null) return null;
   const share = UPGRADE_COST_SHARE[targetTier];
   if (!share) return null;
   const scale = MILITARY_COUNTRY_SCALE[countryId as CountryId] ?? 1;
-  return Math.round(anchor * ((archetype.cost * share) / ARCHETYPE_COST_GDP_DIVISOR) * scale);
+  const mult = clampPurchaseCostMult(lawPurchaseCostMult);
+  return Math.round(
+    anchor * ((archetype.cost * share) / ARCHETYPE_COST_GDP_DIVISOR) * scale * mult
+  );
 }
 
 // `borrowingOutlook` lived here until procurement moved onto the defence appropriation.

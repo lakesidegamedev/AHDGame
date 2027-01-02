@@ -1,5 +1,9 @@
 import type { IncomeShares } from "./incomeTaxTiers";
-import { ordinaryIncomeTaxRevenue, tieredCapitalGainsTaxRevenue } from "./universalTaxes";
+import {
+  clampViceExciseBaseMult,
+  ordinaryIncomeTaxRevenue,
+  tieredCapitalGainsTaxRevenue,
+} from "./universalTaxes";
 import type { StateRevenue, StateTaxBases, StateTaxRates } from "@/lib/db/types/budget";
 
 export const GDP_STATE_EXCISABLE_GOODS_FACTOR = 0.08;
@@ -23,6 +27,8 @@ export interface ComputeStateRevenueInput {
   resourceRoyalties?: number;
   /** Optional state GDP (local currency, full units) used when optional bases are absent. */
   stateGdp?: number;
+  /** Optional multiplier on the legal excisable goods base from vice/substance laws. */
+  viceExciseBaseMult?: number;
 }
 
 /**
@@ -48,10 +54,13 @@ export function computeStateRevenueFromBases(input: ComputeStateRevenueInput): S
     safeNonNeg(bases.foreignCorporateProfits) * (safeNonNeg(taxRates.foreignCorporateTax) / 100);
   const propertyTax = safeNonNeg(bases.propertyValue) * (safeNonNeg(taxRates.propertyTax) / 100);
 
-  const excisableGoodsBase =
+  const viceMult = clampViceExciseBaseMult(input.viceExciseBaseMult);
+  const rawExcisableGoodsBase =
     bases.excisableGoods !== undefined
       ? safeNonNeg(bases.excisableGoods)
       : gdp * GDP_STATE_EXCISABLE_GOODS_FACTOR;
+  const excisableGoodsBase =
+    viceMult === 1 ? rawExcisableGoodsBase : rawExcisableGoodsBase * viceMult;
   const extractionValueBase =
     bases.extractionValue !== undefined
       ? safeNonNeg(bases.extractionValue)

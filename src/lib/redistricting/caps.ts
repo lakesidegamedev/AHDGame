@@ -61,11 +61,14 @@ export function resolveRedistrictCaps(
   authorityIndex: number,
   compactnessIndex: number,
   fairnessIndex: number,
-  n: number
+  n: number,
+  gerrymanderToleranceMult = 1
 ): RedistrictCaps {
   const a = AUTHORITY_TABLE[clampIndex(authorityIndex, AUTHORITY_TABLE.length)];
   const c = COMPACTNESS_TABLE[clampIndex(compactnessIndex, COMPACTNESS_TABLE.length)];
-  const eg = FAIRNESS_TABLE[clampIndex(fairnessIndex, FAIRNESS_TABLE.length)];
+  const baseEg = FAIRNESS_TABLE[clampIndex(fairnessIndex, FAIRNESS_TABLE.length)];
+  const mult = Number.isFinite(gerrymanderToleranceMult) ? gerrymanderToleranceMult : 1;
+  const eg = mult === 1 ? baseEg : Math.max(0.05, Math.min(0.5, baseEg * mult));
   return {
     canDraw: a.canDraw,
     autoNeutralize: a.autoNeutralize,
@@ -91,12 +94,13 @@ export async function computeRedistrictCaps(
   db: Db,
   _countryId: string,
   stateId: string,
-  n: number
+  n: number,
+  gerrymanderToleranceMult = 1
 ): Promise<RedistrictCaps> {
   const [auth, comp, fair] = await Promise.all([
     readOptionIndex(db, stateId, REDISTRICT_AUTHORITY_LAW),
     readOptionIndex(db, stateId, REDISTRICT_COMPACTNESS_LAW),
     readOptionIndex(db, stateId, REDISTRICT_FAIRNESS_LAW),
   ]);
-  return resolveRedistrictCaps(auth, comp, fair, n);
+  return resolveRedistrictCaps(auth, comp, fair, n, gerrymanderToleranceMult);
 }

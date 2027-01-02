@@ -190,7 +190,7 @@ const corporateOperatingLimitProvisionSchema = z.object({
 const resetLawSelectionSchema = z
   .object({
     type: z.literal("reset_law"),
-    familyId: z.string().regex(/^L\d{2}$/),
+    familyId: z.string().regex(/^L\d{2,3}$/),
     scope: z.enum(["national", "regional"]),
     regionId: z.string().min(1).max(24).optional(),
     choice: z.enum([

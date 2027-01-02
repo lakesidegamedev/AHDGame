@@ -1,5 +1,6 @@
 import { substepMarkerWithCpu } from "@/lib/observability/phaseSubsteps";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import { workerConfig } from "@/lib/config/worker";
 
 export interface CorporationTurnResult {
@@ -15,6 +16,9 @@ export interface CorporationTurnResult {
   currencyIncomeInternalByCharacterId: Map<string, number>;
   /** Same income as credited to personal, per currency (for LOC repayment allocation). */
   currencyIncomeFaceByCharacterId: Map<string, Map<CurrencyCode, number>>;
+  /** Cached national and state mechanical law levers for downstream turn phases. */
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>;
+  lawLeversByState?: ReadonlyMap<string, Partial<LawLevers>>;
 }
 
 /**

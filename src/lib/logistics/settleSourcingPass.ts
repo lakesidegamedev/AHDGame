@@ -257,9 +257,13 @@ export function settleSourcingPass(context: RunSourcingPassStageContext): Sourci
       );
       if (network && !gridPath) return null;
       const ask = nationalPrices[cid] ?? basePrice;
+      const foreignMult = context.foreignShippingCostMultiplier
+        ? Math.max(0, (0, context.foreignShippingCostMultiplier)(commodity, cid, buyer.countryId))
+        : 1;
+      const rawSeaShipping = shippingPerUnitPerHop * SEA_FREIGHT_HOP_EQUIV * foreignMult;
       const shippingPerUnit = isGrid
-        ? gridWheelingPerHop(ask) * SEA_FREIGHT_HOP_EQUIV
-        : boundedShippingPerUnit(shippingPerUnitPerHop * SEA_FREIGHT_HOP_EQUIV, ask);
+        ? gridWheelingPerHop(ask) * SEA_FREIGHT_HOP_EQUIV * foreignMult
+        : boundedShippingPerUnit(rawSeaShipping, ask);
       const ratePct = (0, context.tariffRatePct)(commodity, cid, buyer.countryId);
       const tariffPerUnit = ask * (ratePct / 100);
       const quoteKey = `${commodity}|${cid}|${buyer.countryId}`;
@@ -269,8 +273,10 @@ export function settleSourcingPass(context: RunSourcingPassStageContext): Sourci
           exporter: cid,
           importer: buyer.countryId,
           tariffRatePct: ratePct,
-          rawShippingPerUnit: isGrid ? 0 : shippingPerUnitPerHop * SEA_FREIGHT_HOP_EQUIV,
-          shippingAskShare: isGrid ? GRID_WHEELING_PER_HOP_FRACTION * SEA_FREIGHT_HOP_EQUIV : 0,
+          rawShippingPerUnit: isGrid ? 0 : rawSeaShipping,
+          shippingAskShare: isGrid
+            ? GRID_WHEELING_PER_HOP_FRACTION * SEA_FREIGHT_HOP_EQUIV * foreignMult
+            : 0,
           shippingMaxAskShare: isGrid ? 0 : FREIGHT_SHIPPING_MAX_ASK_SHARE,
         });
       return {

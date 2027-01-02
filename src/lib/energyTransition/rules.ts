@@ -348,9 +348,13 @@ export function prospectDepletionMultiplier(
 
 /** Share of rare earth demand recycling recovers at each minerals law level. */
 export const RARE_EARTH_RECOVERY_BY_LEVEL = [0, 0, 0, 0.1, 0.2] as const;
+export const MAX_RARE_EARTH_RECOVERY_SHARE = 0.45;
 
-export function rareEarthRecoveryShare(level: number): number {
-  return RARE_EARTH_RECOVERY_BY_LEVEL[clamp(Math.round(finite(level)), 0, 4)];
+export function rareEarthRecoveryShare(level: number, lawRecoveryPp = 0): number {
+  const base = RARE_EARTH_RECOVERY_BY_LEVEL[clamp(Math.round(finite(level)), 0, 4)];
+  const extra = finite(lawRecoveryPp);
+  if (extra === 0) return base;
+  return clamp(base + extra / 100, 0, MAX_RARE_EARTH_RECOVERY_SHARE);
 }
 
 // ─── One sector's input bill ────────────────────────────────────────────────
@@ -365,6 +369,8 @@ export interface SectorTransitionInput {
   policy: TransitionPolicy;
   cleanShare: number;
   vintageYear: number | null;
+  /** Extra recycling percentage points from L76 criticalMineralRecoveryPp (default 0). */
+  lawRecoveryPp?: number;
 }
 
 export interface SectorTransitionAdjustment {
@@ -390,7 +396,10 @@ export function sectorTransitionAdjustment(
         strategyId
       )
   );
-  return { inputPenalty, rareEarthMult: 1 - rareEarthRecoveryShare(policy.mineralsRecycling) };
+  return {
+    inputPenalty,
+    rareEarthMult: 1 - rareEarthRecoveryShare(policy.mineralsRecycling, input.lawRecoveryPp ?? 0),
+  };
 }
 
 /** Fold an adjustment into a tech aggregate. Returns the same object when neutral. */

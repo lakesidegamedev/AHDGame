@@ -1,13 +1,11 @@
 /**
  * Law families that act directly on game rules as well as on public measures.
  *
- * Each lever is a plain number the turn already uses (freight cost, monopoly
- * charge, army readiness, wage floor, regulatory operating cost, plant CapEx
- * cost, industrial energy cost, labor relations bias, worker demand boost, or
- * sovereign borrowing spread). Strength is measured from the law the world
- * opened with, so a country or state that never changed its law sits at
- * neutral, and every lever walks to its new setting over `LAW_LEVER_PHASE_TURNS`
- * instead of jumping. Pure: plain data in and out.
+ * Each lever is a plain number read by live turn phases and API commands.
+ * Strength is measured from the law the world opened with, so a country or
+ * state that never changed its law sits at neutral, and every lever walks to
+ * its new setting over `LAW_LEVER_PHASE_TURNS` instead of jumping.
+ * Pure: plain data in and out.
  */
 import { minWageFloorMultiplier } from "@/lib/labour/laborCost";
 import { LAW_POSITIONS } from "./familyMetricEffects";
@@ -36,6 +34,84 @@ export interface LawLevers {
   workerDemandBoost: number;
   /** Basis-point shift on sovereign borrowing rates (<0 lowers borrowing cost). */
   sovereignSpreadBps: number;
+  /** Percentage-point shift to bank minimum and stress capital ratios. */
+  bankCapitalOffsetPp: number;
+  /** Multiplier on insured deposit coverage caps (>1 widens insurance). */
+  depositInsuranceMult: number;
+  /** Percentage-point shift to the upper bank lending-rate corridor (usury cap). */
+  lendingCapOffsetPp: number;
+  /** Multiplier on the central bank Taylor-rule inflation weight (>1 more hawkish). */
+  cbInflationWeightMult: number;
+  /** Extra turns of arrears grace before a borrower defaults (>0 debtor-friendly). */
+  bankruptcyGraceTurns: number;
+  /** Multiplier on creditor recovery and bond salvage ratios (>1 creditor-friendly). */
+  defaultRecoveryMult: number;
+  /** Percentage-point shift to hostile takeover buyout premiums (+ makes buyouts costlier). */
+  takeoverPremiumOffsetPp: number;
+  /** Foreign ownership restriction score (+2 strict cap/screening to -2 open capital). */
+  foreignOwnershipStrictness: number;
+  /** State-owned enterprise commercial efficiency points (+ raises SOE margin & remittance). */
+  soeEfficiencyPp: number;
+  /** Multiplier on per-turn extraction royalty receipts (>1 higher royalties). */
+  extractionRoyaltyMult: number;
+  /** Multiplier on resource prospecting costs (<1 cheaper prospecting). */
+  prospectCostMult: number;
+  /** Extra percentage points of rare-earth/critical-mineral recycling recovery. */
+  criticalMineralRecoveryPp: number;
+  /** Fractional dampening of upward commodity scarcity price spikes (0..0.30). */
+  scarcitySpikeBuffer: number;
+  /** Operating margin points applied to domestic agriculture sectors (+ farm support). */
+  agricultureMarginPp: number;
+  /** Cross-border freight multiplier on raw extractive exports (>1 keeps ore domestic). */
+  rawExportFrictionMult: number;
+  /** Corporate payroll multiplier from statutory workweek/overtime rules. */
+  workweekLaborCostMult: number;
+  /** Corporate output multiplier from statutory workweek/fatigue rules. */
+  workweekProductivityMult: number;
+  /** Fertility TFR shift from paid family leave rules. */
+  familyLeaveFertilityBoost: number;
+  /** Employer payroll percentage-point change from paid leave mandates. */
+  payrollLeaveCostPp: number;
+  /** Payroll multiplier on gig/high-hazard sectors (logistics, retail, construction, extraction, mfg). */
+  gigPayrollCostMult: number;
+  /** Extra percentage points of automated-plant crew retention. */
+  automationRetentionPp: number;
+  /** Multiplier on displaced-worker re-employment speed (>1 faster retraining). */
+  automationAbsorptionMult: number;
+  /** Multiplier on PAC per-race spend and sway funding caps. */
+  pacSpendCapMult: number;
+  /** Multiplier on PAC regulatory scrutiny gain per action. */
+  pacScrutinyMult: number;
+  /** Multiplier on legislative lobbying sway force and donor influence bonuses. */
+  lobbySwayCapMult: number;
+  /** Multiplier on redistricting efficiency-gap tolerance (<1 stricter fair-map cap). */
+  gerrymanderToleranceMult: number;
+  /** Offset to voter registration access score (-30 stricter to +30 easier). */
+  registrationAccessOffset: number;
+  /** Multiplier on partisan commercial media voter-lean pull (<1 less polarized). */
+  mediaSlantPullMult: number;
+  /** Operating margin points applied to private media sectors. */
+  mediaMarginPp: number;
+  /** Multiplier on national military replacement manpower ceiling and regen. */
+  manpowerPoolMult: number;
+  /** Multiplier on standing military unit upkeep costs. */
+  unitUpkeepMult: number;
+  /** Multiplier on military unit recruitment and upgrade procurement prices. */
+  unitPurchaseCostMult: number;
+  /** Operating margin points applied to defense contractors from arms export policy. */
+  defenseExportMarginPp: number;
+  /** Multiplier on sanctions-evasion reroute share (<1 tighter enforcement). */
+  sanctionsEvasionClampMult: number;
+  /** Change to simultaneous active trade embargo slots (-1 to +2). */
+  embargoSlotDelta: number;
+  /** Operating margin points applied to pharma and biotech sectors. */
+  pharmaMarginPp: number;
+  /** Multiplier on public healthcare spending burden (<1 lower medical cost). */
+  healthSpendingScaleMult: number;
+  /** Multiplier on public education spending per student. */
+  educationSpendingScaleMult: number;
+  /** Multiplier on legal excise tax base from regulated vice/substance licensing. */
+  viceExciseBaseMult: number;
 }
 
 export type LawLeverId = keyof LawLevers;
@@ -55,6 +131,45 @@ export const NEUTRAL_LAW_LEVERS: Readonly<LawLevers> = {
   unionLawBias: 0,
   workerDemandBoost: 0,
   sovereignSpreadBps: 0,
+  bankCapitalOffsetPp: 0,
+  depositInsuranceMult: 1,
+  lendingCapOffsetPp: 0,
+  cbInflationWeightMult: 1,
+  bankruptcyGraceTurns: 0,
+  defaultRecoveryMult: 1,
+  takeoverPremiumOffsetPp: 0,
+  foreignOwnershipStrictness: 0,
+  soeEfficiencyPp: 0,
+  extractionRoyaltyMult: 1,
+  prospectCostMult: 1,
+  criticalMineralRecoveryPp: 0,
+  scarcitySpikeBuffer: 0,
+  agricultureMarginPp: 0,
+  rawExportFrictionMult: 1,
+  workweekLaborCostMult: 1,
+  workweekProductivityMult: 1,
+  familyLeaveFertilityBoost: 0,
+  payrollLeaveCostPp: 0,
+  gigPayrollCostMult: 1,
+  automationRetentionPp: 0,
+  automationAbsorptionMult: 1,
+  pacSpendCapMult: 1,
+  pacScrutinyMult: 1,
+  lobbySwayCapMult: 1,
+  gerrymanderToleranceMult: 1,
+  registrationAccessOffset: 0,
+  mediaSlantPullMult: 1,
+  mediaMarginPp: 0,
+  manpowerPoolMult: 1,
+  unitUpkeepMult: 1,
+  unitPurchaseCostMult: 1,
+  defenseExportMarginPp: 0,
+  sanctionsEvasionClampMult: 1,
+  embargoSlotDelta: 0,
+  pharmaMarginPp: 0,
+  healthSpendingScaleMult: 1,
+  educationSpendingScaleMult: 1,
+  viceExciseBaseMult: 1,
 };
 
 /**
@@ -172,6 +287,131 @@ export const LAW_LEVER_RULES: Readonly<Record<string, LawLeverRule>> = {
     levels: [18, 9, 0, -10, -20],
     basis: "points-from-opening",
   },
+  L68: {
+    lever: "bankCapitalOffsetPp",
+    levels: [3, 1.5, 0, -1, -2],
+    basis: "points-from-opening",
+  },
+  L69: {
+    lever: "depositInsuranceMult",
+    levels: [1.5, 1.25, 1, 0.75, 0.5],
+    basis: "ratio-to-opening",
+  },
+  L70: {
+    lever: "cbInflationWeightMult",
+    levels: [0.65, 0.82, 1, 1.2, 1.45],
+    basis: "ratio-to-opening",
+  },
+  L71: {
+    lever: "bankruptcyGraceTurns",
+    levels: [4, 2, 0, -2, -3],
+    basis: "points-from-opening",
+  },
+  L72: {
+    lever: "takeoverPremiumOffsetPp",
+    levels: [15, 8, 0, -5, -10],
+    basis: "points-from-opening",
+  },
+  L73: {
+    lever: "foreignOwnershipStrictness",
+    levels: [2, 1, 0, -1, -2],
+    basis: "points-from-opening",
+  },
+  L74: {
+    lever: "soeEfficiencyPp",
+    levels: [-3, -1.5, 0, 2, 4],
+    basis: "points-from-opening",
+  },
+  L75: {
+    lever: "extractionRoyaltyMult",
+    levels: [1.45, 1.2, 1, 0.82, 0.65],
+    basis: "ratio-to-opening",
+  },
+  L76: {
+    lever: "criticalMineralRecoveryPp",
+    levels: [16, 12, 8, 4, 0],
+    basis: "points-from-opening",
+  },
+  L77: {
+    lever: "agricultureMarginPp",
+    levels: [3, 1.6, 0, -0.8, -1.6],
+    basis: "points-from-opening",
+  },
+  L78: {
+    lever: "rawExportFrictionMult",
+    levels: [1.3, 1.15, 1, 0.9, 0.82],
+    basis: "ratio-to-opening",
+  },
+  L79: {
+    lever: "workweekLaborCostMult",
+    levels: [1.08, 1.04, 1, 0.97, 0.94],
+    basis: "ratio-to-opening",
+  },
+  L80: {
+    lever: "familyLeaveFertilityBoost",
+    levels: [0.16, 0.09, 0.02, -0.02, -0.06],
+    basis: "points-from-opening",
+  },
+  L81: {
+    lever: "gigPayrollCostMult",
+    levels: [1.06, 1.03, 1, 0.97, 0.94],
+    basis: "ratio-to-opening",
+  },
+  L82: {
+    lever: "automationRetentionPp",
+    levels: [20, 14, 8, 3, 0],
+    basis: "points-from-opening",
+  },
+  L83: {
+    lever: "pacSpendCapMult",
+    levels: [0.4, 0.7, 1, 1.45, 2.0],
+    basis: "ratio-to-opening",
+  },
+  L84: {
+    lever: "lobbySwayCapMult",
+    levels: [0.45, 0.7, 1, 1.25, 1.5],
+    basis: "ratio-to-opening",
+  },
+  L85: {
+    lever: "gerrymanderToleranceMult",
+    levels: [0.55, 0.75, 1, 1.25, 1.5],
+    basis: "ratio-to-opening",
+  },
+  L86: {
+    lever: "mediaSlantPullMult",
+    levels: [0.55, 0.78, 1, 1.22, 1.45],
+    basis: "ratio-to-opening",
+  },
+  L87: {
+    lever: "manpowerPoolMult",
+    levels: [0.7, 0.85, 1, 1.3, 1.65],
+    basis: "ratio-to-opening",
+  },
+  L88: {
+    lever: "unitPurchaseCostMult",
+    levels: [1.12, 1.06, 1, 0.94, 0.88],
+    basis: "ratio-to-opening",
+  },
+  L89: {
+    lever: "sanctionsEvasionClampMult",
+    levels: [1.25, 1.12, 1, 0.8, 0.6],
+    basis: "ratio-to-opening",
+  },
+  L90: {
+    lever: "pharmaMarginPp",
+    levels: [-3.5, -1.8, 0, 1.5, 3.0],
+    basis: "points-from-opening",
+  },
+  L91: {
+    lever: "educationSpendingScaleMult",
+    levels: [1.1, 1.05, 1, 0.95, 0.9],
+    basis: "ratio-to-opening",
+  },
+  L92: {
+    lever: "viceExciseBaseMult",
+    levels: [1.35, 1.18, 1, 0.88, 0.75],
+    basis: "ratio-to-opening",
+  },
 };
 
 /** Additional lever effects from multi-effect families (combined with LAW_LEVER_RULES). */
@@ -195,6 +435,118 @@ export const SECONDARY_LAW_LEVER_RULES: Readonly<Record<string, readonly LawLeve
       basis: "points-from-opening",
     },
   ],
+  L69: [
+    {
+      lever: "lendingCapOffsetPp",
+      levels: [-2.5, -1.2, 0, 1.2, 2.5],
+      basis: "points-from-opening",
+    },
+  ],
+  L70: [
+    {
+      lever: "sovereignSpreadBps",
+      levels: [12, 6, 0, -8, -15],
+      basis: "points-from-opening",
+    },
+  ],
+  L71: [
+    {
+      lever: "defaultRecoveryMult",
+      levels: [0.82, 0.91, 1, 1.12, 1.25],
+      basis: "ratio-to-opening",
+    },
+  ],
+  L72: [
+    {
+      lever: "monopolyCharge",
+      levels: [1.2, 1.1, 1, 0.92, 0.85],
+      basis: "ratio-to-opening",
+    },
+  ],
+  L75: [
+    {
+      lever: "prospectCostMult",
+      levels: [1.25, 1.12, 1, 0.88, 0.75],
+      basis: "ratio-to-opening",
+    },
+  ],
+  L76: [
+    {
+      lever: "scarcitySpikeBuffer",
+      levels: [0.2, 0.14, 0.08, 0.03, 0],
+      basis: "points-from-opening",
+    },
+  ],
+  L79: [
+    {
+      lever: "workweekProductivityMult",
+      levels: [1.04, 1.02, 1, 0.985, 0.97],
+      basis: "ratio-to-opening",
+    },
+  ],
+  L80: [
+    {
+      lever: "payrollLeaveCostPp",
+      levels: [2.2, 1.2, 0.3, -0.3, -0.8],
+      basis: "points-from-opening",
+    },
+  ],
+  L82: [
+    {
+      lever: "automationAbsorptionMult",
+      levels: [1.3, 1.15, 1, 0.9, 0.82],
+      basis: "ratio-to-opening",
+    },
+  ],
+  L83: [
+    {
+      lever: "pacScrutinyMult",
+      levels: [1.6, 1.25, 1, 0.8, 0.6],
+      basis: "ratio-to-opening",
+    },
+  ],
+  L85: [
+    {
+      lever: "registrationAccessOffset",
+      levels: [20, 10, 0, -10, -20],
+      basis: "points-from-opening",
+    },
+  ],
+  L86: [
+    {
+      lever: "mediaMarginPp",
+      levels: [-1.5, -0.7, 0, 1.0, 2.0],
+      basis: "points-from-opening",
+    },
+  ],
+  L87: [
+    {
+      lever: "unitUpkeepMult",
+      levels: [1.12, 1.06, 1, 0.92, 0.85],
+      basis: "ratio-to-opening",
+    },
+  ],
+  L88: [
+    {
+      lever: "defenseExportMarginPp",
+      levels: [-1.5, -0.7, 0, 1.0, 2.0],
+      basis: "points-from-opening",
+    },
+  ],
+  L89: [
+    {
+      lever: "embargoSlotDelta",
+      levels: [-1, 0, 0, 1, 2],
+      basis: "points-from-opening",
+    },
+  ],
+  L90: [
+    {
+      lever: "healthSpendingScaleMult",
+      levels: [0.9, 0.95, 1, 1.04, 1.08],
+      basis: "ratio-to-opening",
+    },
+  ],
 };
 
 export const LAW_LEVER_FAMILY_IDS: readonly string[] = Object.keys(LAW_LEVER_RULES);
@@ -211,6 +563,45 @@ const LEVER_BOUNDS: Readonly<Record<LawLeverId, readonly [number, number]>> = {
   unionLawBias: [-40, 40],
   workerDemandBoost: [-0.04, 0.06],
   sovereignSpreadBps: [-40, 40],
+  bankCapitalOffsetPp: [-3, 5],
+  depositInsuranceMult: [0.4, 2.0],
+  lendingCapOffsetPp: [-3.5, 3.5],
+  cbInflationWeightMult: [0.5, 1.6],
+  bankruptcyGraceTurns: [-4, 6],
+  defaultRecoveryMult: [0.7, 1.4],
+  takeoverPremiumOffsetPp: [-15, 25],
+  foreignOwnershipStrictness: [-2, 2],
+  soeEfficiencyPp: [-6, 6],
+  extractionRoyaltyMult: [0.5, 1.8],
+  prospectCostMult: [0.6, 1.6],
+  criticalMineralRecoveryPp: [0, 25],
+  scarcitySpikeBuffer: [0, 0.3],
+  agricultureMarginPp: [-3, 4],
+  rawExportFrictionMult: [0.75, 1.45],
+  workweekLaborCostMult: [0.9, 1.15],
+  workweekProductivityMult: [0.94, 1.07],
+  familyLeaveFertilityBoost: [-0.1, 0.25],
+  payrollLeaveCostPp: [-1.5, 3.5],
+  gigPayrollCostMult: [0.9, 1.1],
+  automationRetentionPp: [0, 30],
+  automationAbsorptionMult: [0.7, 1.5],
+  pacSpendCapMult: [0.25, 2.5],
+  pacScrutinyMult: [0.4, 2.0],
+  lobbySwayCapMult: [0.3, 1.8],
+  gerrymanderToleranceMult: [0.4, 1.8],
+  registrationAccessOffset: [-30, 30],
+  mediaSlantPullMult: [0.4, 1.6],
+  mediaMarginPp: [-2.5, 3.0],
+  manpowerPoolMult: [0.5, 2.0],
+  unitUpkeepMult: [0.75, 1.25],
+  unitPurchaseCostMult: [0.8, 1.2],
+  defenseExportMarginPp: [-2.5, 3.0],
+  sanctionsEvasionClampMult: [0.4, 1.5],
+  embargoSlotDelta: [-1, 2],
+  pharmaMarginPp: [-5, 4],
+  healthSpendingScaleMult: [0.82, 1.18],
+  educationSpendingScaleMult: [0.85, 1.15],
+  viceExciseBaseMult: [0.6, 1.5],
 };
 
 const LEVER_SPAN: Readonly<Record<LawLeverId, number>> = {
@@ -225,6 +616,45 @@ const LEVER_SPAN: Readonly<Record<LawLeverId, number>> = {
   unionLawBias: 80,
   workerDemandBoost: 0.1,
   sovereignSpreadBps: 80,
+  bankCapitalOffsetPp: 5,
+  depositInsuranceMult: 1.0,
+  lendingCapOffsetPp: 5.0,
+  cbInflationWeightMult: 0.8,
+  bankruptcyGraceTurns: 7,
+  defaultRecoveryMult: 0.43,
+  takeoverPremiumOffsetPp: 25,
+  foreignOwnershipStrictness: 4,
+  soeEfficiencyPp: 7,
+  extractionRoyaltyMult: 0.8,
+  prospectCostMult: 0.5,
+  criticalMineralRecoveryPp: 16,
+  scarcitySpikeBuffer: 0.2,
+  agricultureMarginPp: 4.6,
+  rawExportFrictionMult: 0.48,
+  workweekLaborCostMult: 0.14,
+  workweekProductivityMult: 0.07,
+  familyLeaveFertilityBoost: 0.22,
+  payrollLeaveCostPp: 3.0,
+  gigPayrollCostMult: 0.12,
+  automationRetentionPp: 20,
+  automationAbsorptionMult: 0.48,
+  pacSpendCapMult: 1.6,
+  pacScrutinyMult: 1.0,
+  lobbySwayCapMult: 1.05,
+  gerrymanderToleranceMult: 0.95,
+  registrationAccessOffset: 40,
+  mediaSlantPullMult: 0.9,
+  mediaMarginPp: 3.5,
+  manpowerPoolMult: 0.95,
+  unitUpkeepMult: 0.27,
+  unitPurchaseCostMult: 0.24,
+  defenseExportMarginPp: 3.5,
+  sanctionsEvasionClampMult: 0.65,
+  embargoSlotDelta: 3,
+  pharmaMarginPp: 6.5,
+  healthSpendingScaleMult: 0.18,
+  educationSpendingScaleMult: 0.2,
+  viceExciseBaseMult: 0.6,
 };
 
 const clampLever = (lever: LawLeverId, value: number): number => {
@@ -319,6 +749,17 @@ const comparedWithNow = (ratio: number): string => {
   return `${Math.abs(change)}% ${change > 0 ? "higher" : "lower"} than now, within ${LAW_LEVER_PHASE_TURNS} turns.`;
 };
 
+const signedPct = (ratio: number, label: string): string => {
+  const change = Math.round((ratio - 1) * 100);
+  if (change === 0) return `${label}: same as now.`;
+  return `${label}: ${change > 0 ? "+" : ""}${change}%.`;
+};
+
+const signedPp = (delta: number, label: string): string => {
+  if (Math.abs(delta) < 0.05) return `${label}: same as now.`;
+  return `${label}: ${delta > 0 ? "+" : "-"}${Math.abs(delta).toFixed(1)}pp.`;
+};
+
 function formatRuleNote(rule: LawLeverRule, choice: string, currentChoice: string): string | null {
   const proposed = levelAt(rule, choice);
   if (proposed === undefined) return null;
@@ -337,36 +778,136 @@ function formatRuleNote(rule: LawLeverRule, choice: string, currentChoice: strin
       return `Shipping cost on imports: ${comparedWithNow(ratio)}`;
     case "exportFreight":
       return `Shipping cost on exports: ${comparedWithNow(ratio)}`;
-    case "readiness": {
+    case "readiness":
       if (delta === 0) return "Army readiness: same as now.";
       return `Army readiness: ${Math.abs(delta)} points ${delta > 0 ? "higher" : "lower"} within ${LAW_LEVER_PHASE_TURNS} turns.`;
-    }
-    case "regulatoryCostPp": {
-      if (Math.abs(delta) < 0.05) return "Compliance cost: same as now.";
-      const pts = Math.abs(delta).toFixed(1);
-      return `Business margins: ${delta > 0 ? "+" : "-"}${pts}pp (compliance).`;
-    }
+    case "regulatoryCostPp":
+      return Math.abs(delta) < 0.05
+        ? "Compliance cost: same as now."
+        : `Business margins: ${delta > 0 ? "+" : "-"}${Math.abs(delta).toFixed(1)}pp (compliance).`;
     case "capexBuildCostMult":
       return `Plant build cost: ${comparedWithNow(ratio)}`;
     case "energyCostMult":
       return `Energy cost: ${comparedWithNow(ratio)}`;
-    case "unionLawBias": {
+    case "unionLawBias":
       if (Math.abs(delta) < 1) return "Union rules: same as now.";
       return delta > 0
         ? `Pro-union rules (+${Math.round(delta)} union bias).`
         : `Right-to-work rules (${Math.round(delta)} union bias).`;
-    }
     case "workerDemandBoost": {
       const pct = Math.round(delta * 1000) / 10;
-      if (Math.abs(pct) < 0.1) return "Household goods demand: same as now.";
-      return `Household goods demand: ${pct > 0 ? "+" : ""}${pct}%.`;
+      return Math.abs(pct) < 0.1
+        ? "Household goods demand: same as now."
+        : `Household goods demand: ${pct > 0 ? "+" : ""}${pct}%.`;
     }
     case "sovereignSpreadBps": {
       const bps = Math.round(delta);
       if (bps === 0) return "Bond borrowing rate: same as now.";
-      const pctPts = (Math.abs(bps) / 100).toFixed(2);
-      return `Bond borrowing rate: ${bps < 0 ? "-" : "+"}${pctPts}%.`;
+      return `Bond borrowing rate: ${bps < 0 ? "-" : "+"}${(Math.abs(bps) / 100).toFixed(2)}%.`;
     }
+    case "bankCapitalOffsetPp":
+      return signedPp(delta, "Bank min capital ratio");
+    case "depositInsuranceMult":
+      return signedPct(ratio, "Deposit insurance cap");
+    case "lendingCapOffsetPp":
+      return signedPp(delta, "Max bank lending rate");
+    case "cbInflationWeightMult":
+      return signedPct(ratio, "Central bank inflation weight");
+    case "bankruptcyGraceTurns": {
+      const turns = Math.round(delta);
+      return turns === 0
+        ? "Loan default grace: same as now."
+        : `Loan default grace: ${turns > 0 ? "+" : ""}${turns} turns.`;
+    }
+    case "defaultRecoveryMult":
+      return signedPct(ratio, "Creditor default recovery");
+    case "takeoverPremiumOffsetPp":
+      return signedPp(delta, "Hostile takeover premium");
+    case "foreignOwnershipStrictness": {
+      const step = Math.round(delta);
+      if (step === 0) return "Foreign ownership rules: same as now.";
+      return step > 0
+        ? "Tighter foreign ownership screening and caps."
+        : "Easier foreign ownership and plant investment.";
+    }
+    case "soeEfficiencyPp":
+      return signedPp(delta, "State enterprise margin");
+    case "extractionRoyaltyMult":
+      return signedPct(ratio, "Resource royalty receipts");
+    case "prospectCostMult":
+      return signedPct(ratio, "Resource prospecting cost");
+    case "criticalMineralRecoveryPp":
+      return signedPp(delta, "Rare-earth recycling share");
+    case "scarcitySpikeBuffer": {
+      const pct = Math.round(delta * 100);
+      return pct === 0
+        ? "Commodity spike buffer: same as now."
+        : `Commodity spike buffer: ${pct > 0 ? "+" : ""}${pct}%.`;
+    }
+    case "agricultureMarginPp":
+      return signedPp(delta, "Domestic farm margins");
+    case "rawExportFrictionMult":
+      return signedPct(ratio, "Raw-material export cost");
+    case "workweekLaborCostMult":
+      return signedPct(ratio, "Workweek payroll cost");
+    case "workweekProductivityMult":
+      return signedPct(ratio, "Worker output per hour");
+    case "familyLeaveFertilityBoost": {
+      const tfr = Math.round(delta * 100) / 100;
+      return Math.abs(tfr) < 0.01
+        ? "Birth rate shift: same as now."
+        : `Birth rate shift: ${tfr > 0 ? "+" : ""}${tfr.toFixed(2)} TFR.`;
+    }
+    case "payrollLeaveCostPp":
+      return signedPp(delta, "Employer leave payroll cost");
+    case "gigPayrollCostMult":
+      return signedPct(ratio, "Gig & logistics payroll cost");
+    case "automationRetentionPp":
+      return signedPp(delta, "Automated plant crew retention");
+    case "automationAbsorptionMult":
+      return signedPct(ratio, "Displaced-worker retraining speed");
+    case "pacSpendCapMult":
+      return signedPct(ratio, "PAC spending cap");
+    case "pacScrutinyMult":
+      return signedPct(ratio, "PAC audit scrutiny");
+    case "lobbySwayCapMult":
+      return signedPct(ratio, "Lobbying bill sway");
+    case "gerrymanderToleranceMult":
+      return signedPct(ratio, "Redistricting gap ceiling");
+    case "registrationAccessOffset": {
+      const pts = Math.round(delta);
+      return pts === 0
+        ? "Voter registration access: same as now."
+        : `Voter registration access: ${pts > 0 ? "+" : ""}${pts} pts.`;
+    }
+    case "mediaSlantPullMult":
+      return signedPct(ratio, "Partisan media voter pull");
+    case "mediaMarginPp":
+      return signedPp(delta, "Private media margins");
+    case "manpowerPoolMult":
+      return signedPct(ratio, "Military manpower pool");
+    case "unitUpkeepMult":
+      return signedPct(ratio, "Military unit upkeep");
+    case "unitPurchaseCostMult":
+      return signedPct(ratio, "Military recruitment cost");
+    case "defenseExportMarginPp":
+      return signedPp(delta, "Defense contractor margins");
+    case "sanctionsEvasionClampMult":
+      return signedPct(ratio, "Sanctions evasion leakage");
+    case "embargoSlotDelta": {
+      const slots = Math.round(delta);
+      return slots === 0
+        ? "Active embargo slots: same as now."
+        : `Active embargo slots: ${slots > 0 ? "+" : ""}${slots}.`;
+    }
+    case "pharmaMarginPp":
+      return signedPp(delta, "Pharma & biotech margins");
+    case "healthSpendingScaleMult":
+      return signedPct(ratio, "Public health spending cost");
+    case "educationSpendingScaleMult":
+      return signedPct(ratio, "Public education spending cost");
+    case "viceExciseBaseMult":
+      return signedPct(ratio, "Legal excise tax base");
   }
 }
 

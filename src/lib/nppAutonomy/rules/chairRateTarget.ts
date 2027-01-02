@@ -27,6 +27,34 @@ export interface ChairActivityInputs {
   unemploymentRate: number;
 }
 
+/** Bounds on the legislated central-bank mandate inflation-weight multiplier. */
+const CB_INFLATION_WEIGHT_MULT_MIN = 0.5;
+const CB_INFLATION_WEIGHT_MULT_MAX = 1.6;
+
+/**
+ * Scale the Taylor-rule inflation and growth/activity weights by the country's
+ * legislated mandate weight (`cbInflationWeightMult`). Hawkish mandates (>1)
+ * react harder to inflation and less to growth/unemployment; dovish mandates (<1)
+ * prioritize growth and employment. Neutral (1) is byte-identical.
+ */
+function resolveMandateWeights(
+  inflationCoefMult: number,
+  growthCoefMult: number,
+  cbInflationWeightMult = 1
+): { inflationCoefMult: number; growthCoefMult: number } {
+  const mult =
+    typeof cbInflationWeightMult === "number" && Number.isFinite(cbInflationWeightMult)
+      ? clamp(cbInflationWeightMult, CB_INFLATION_WEIGHT_MULT_MIN, CB_INFLATION_WEIGHT_MULT_MAX)
+      : 1;
+  if (mult === 1) {
+    return { inflationCoefMult, growthCoefMult };
+  }
+  return {
+    inflationCoefMult: inflationCoefMult * mult,
+    growthCoefMult: growthCoefMult * clamp(2 - mult, 0.4, 1.6),
+  };
+}
+
 /** Shared dual-mandate Taylor target used by autonomous chairs and credibility. */
 export function computeNppChairRateTarget(params: {
   neutralRate: number;
@@ -38,6 +66,8 @@ export function computeNppChairRateTarget(params: {
   expectedInflation?: number;
   /** Optional real-activity inputs (replaces noisy raw GDP growth when supplied). */
   activity?: ChairActivityInputs;
+  /** Legislated central-bank mandate inflation weight multiplier (neutral 1). */
+  cbInflationWeightMult?: number;
 }): number {
   const policy = chairAlignmentPolicy(params.alignment);
   const effectiveTargetInflation = params.targetInflation + policy.targetInflationDelta;
@@ -58,14 +88,20 @@ export function computeNppChairRateTarget(params: {
       targetInflation: params.targetInflation,
       activity: params.activity,
       alignment: params.alignment,
+      cbInflationWeightMult: params.cbInflationWeightMult,
     });
   }
+  const weights = resolveMandateWeights(
+    policy.inflationCoefMult,
+    policy.growthCoefMult,
+    params.cbInflationWeightMult
+  );
   return (
     params.neutralRate +
     NPP_CHAIR_INFLATION_COEF *
-      policy.inflationCoefMult *
+      weights.inflationCoefMult *
       (effectiveInflation - effectiveTargetInflation) +
-    NPP_CHAIR_GROWTH_COEF * policy.growthCoefMult * (params.gdpGrowth - NPP_CHAIR_TARGET_GROWTH)
+    NPP_CHAIR_GROWTH_COEF * weights.growthCoefMult * (params.gdpGrowth - NPP_CHAIR_TARGET_GROWTH)
   );
 }
 
@@ -83,8 +119,15 @@ export function computeNppChairActivityTarget(params: {
   targetInflation: number;
   activity: ChairActivityInputs;
   alignment?: ChairAlignment | null;
+  /** Legislated central-bank mandate inflation weight multiplier (neutral 1). */
+  cbInflationWeightMult?: number;
 }): number {
   const policy = chairAlignmentPolicy(params.alignment);
+  const weights = resolveMandateWeights(
+    policy.inflationCoefMult,
+    policy.growthCoefMult,
+    params.cbInflationWeightMult
+  );
   const effectiveTargetInflation = params.targetInflation + policy.targetInflationDelta;
   const gap =
     params.activity.outputGap != null && Number.isFinite(params.activity.outputGap)
@@ -100,8 +143,9 @@ export function computeNppChairActivityTarget(params: {
   const target =
     params.neutralRate +
     NPP_CHAIR_INFLATION_COEF *
-      policy.inflationCoefMult *
+      weights.inflationCoefMult *
       (params.inflationRate - effectiveTargetInflation) +
-    policy.growthCoefMult * (NPP_CHAIR_OUTPUT_GAP_COEF * gap - NPP_CHAIR_UNEMPLOYMENT_COEF * slack);
+    weights.growthCoefMult *
+      (NPP_CHAIR_OUTPUT_GAP_COEF * gap - NPP_CHAIR_UNEMPLOYMENT_COEF * slack);
   return Math.max(NPP_CHAIR_RATE_FLOOR, target);
 }

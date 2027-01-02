@@ -12,6 +12,7 @@ import {
   withTreasuryCashBatch,
 } from "@/lib/nationalization/treasuryLedger";
 import type { CorpSnapshot } from "./types";
+import type { LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -24,6 +25,7 @@ export interface SoeBackingSweepArgs {
   currentYear?: number | null;
   corpSnapshots: CorpSnapshot[];
   corpById: Map<string, Corporation>;
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>;
   mark: (label: string) => void;
 }
 
@@ -61,7 +63,8 @@ export async function runSoeBackingSweep(
           db,
           args.now,
           ledger,
-          realizedIncomeAnchorByCorpId
+          realizedIncomeAnchorByCorpId,
+          args.lawLeversByCountry
         );
         return { soeBacking: backing, soeRemitted: perCorp };
       });

@@ -40,30 +40,42 @@ export interface MediaPull {
   social: number;
 }
 
+function clampSlantPullMult(slantPullMult = 1): number {
+  return Number.isFinite(slantPullMult) ? Math.max(0.4, Math.min(1.6, slantPullMult)) : 1;
+}
+
 /**
  * One turn's step on a single axis. Proportional to the distance and to the
  * saturation, capped at the per-turn ceiling and never larger than the
  * distance itself. Zero when there is no slant or no distance.
  */
-export function mediaPullStep(current: number, target: number, saturation: number): number {
+export function mediaPullStep(
+  current: number,
+  target: number,
+  saturation: number,
+  slantPullMult = 1
+): number {
   if (!Number.isFinite(current) || !Number.isFinite(target)) return 0;
   const strength = Math.min(1, Math.max(0, Number.isFinite(saturation) ? saturation : 0));
   const gap = target - current;
   if (gap === 0 || strength === 0) return 0;
-  const raw = MEDIA_PULL_RATE * strength * gap;
-  const magnitude = Math.min(Math.abs(raw), MEDIA_PULL_MAX_STEP_PER_TURN, Math.abs(gap));
+  const mult = clampSlantPullMult(slantPullMult);
+  const raw = MEDIA_PULL_RATE * strength * gap * mult;
+  const maxStep = MEDIA_PULL_MAX_STEP_PER_TURN * mult;
+  const magnitude = Math.min(Math.abs(raw), maxStep, Math.abs(gap));
   return Math.sign(gap) * magnitude;
 }
 
 /** Per-axis step toward a state's slant. Null slant means no pull. */
 export function mediaPullForState(
   lean: { economic: number; social: number },
-  slant: StateSlant | null
+  slant: StateSlant | null,
+  slantPullMult = 1
 ): MediaPull {
   if (!slant) return { economic: 0, social: 0 };
   return {
-    economic: mediaPullStep(lean.economic, slant.economic, slant.strength),
-    social: mediaPullStep(lean.social, slant.social, slant.strength),
+    economic: mediaPullStep(lean.economic, slant.economic, slant.strength, slantPullMult),
+    social: mediaPullStep(lean.social, slant.social, slant.strength, slantPullMult),
   };
 }
 

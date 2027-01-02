@@ -48,7 +48,7 @@ import { useCountryFiscalBaseline } from "./useCountryFiscalBaseline";
 import { calculateLiveFiscalImpactPreview } from "@/lib/legislature/rules/fiscalImpactPreview";
 import { SUBSIDY_MARGIN_BONUS } from "@/lib/subsidies/rules/subsidyCost";
 
-interface CatalogOption {
+export interface CatalogOption {
   option: { choice: LawChoice; annualAllocation: number };
   title: string;
   description: string;
@@ -59,7 +59,7 @@ interface CatalogOption {
   balanceBasis: "game-calibrated-provisional";
 }
 
-interface CatalogFamily {
+export interface CatalogFamily {
   familyId: string;
   title: string;
   domain: string;
@@ -304,6 +304,7 @@ function useGuidedLegislationModalContext({
   const [path, setPath] = useState<"domain" | "metric" | "custom">("domain");
   const [domain, setDomain] = useState("");
   const [metric, setMetric] = useState("");
+  const [familySearch, setFamilySearch] = useState("");
   const [selectedFamilyId, setSelectedFamilyId] = useState("");
   const [selectedChoice, setSelectedChoice] = useState<LawChoice | "">("");
   const [selectedTaxId, setSelectedTaxId] = useState("");
@@ -588,6 +589,7 @@ function useGuidedLegislationModalContext({
     setPath("domain");
     setDomain("");
     setMetric("");
+    setFamilySearch("");
     clearSelection();
   }
 
@@ -908,6 +910,7 @@ function useGuidedLegislationModalContext({
       tradeMode,
       enabledCountryIds,
       family,
+      familySearch,
       hasActiveBill,
       isCustomBill,
       legacyTaxes,
@@ -930,6 +933,7 @@ function useGuidedLegislationModalContext({
       setDomain,
       setDraft,
       setEmbargoRows,
+      setFamilySearch,
       setTariffRows,
       setTradeMode,
       setMetric,

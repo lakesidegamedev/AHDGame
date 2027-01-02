@@ -3,6 +3,7 @@
  * No DB access; bankSolvencyTurn wires the inputs and writes the results.
  */
 import { clampWithUpperPriority as clamp } from "@/lib/numeric/rules";
+import { MIN_CAPITAL_RATIO, effectiveMinCapitalRatio } from "@/lib/banking/rules/balanceSheet";
 
 /** Provisional - weight on reserve cover in raw confidence. */
 export const CONFIDENCE_RESERVE_WEIGHT = 0.45;
@@ -80,6 +81,8 @@ export type ConfidenceInput = {
    * drawn on the window, which is nearly all of them.
    */
   discountWindowStigma?: number;
+  /** Legislated shift to the bank minimum capital ratio (percentage points). */
+  capitalOffsetPp?: number;
 };
 
 export type ConfidenceResult = {
@@ -116,6 +119,7 @@ export function confidenceCovers(input: {
   reserveRatioRequired: number;
   arrearsOutstanding?: number;
   defaultsLastTurn?: number;
+  capitalOffsetPp?: number;
 }): ConfidenceCovers {
   const cash =
     Math.max(0, finiteOrZero(input.cashReserves)) +
@@ -124,12 +128,18 @@ export function confidenceCovers(input: {
   const loans = Math.max(0, finiteOrZero(input.totalLoans));
   const ratio = Math.max(0, finiteOrZero(input.reserveRatioRequired));
   const loanDenom = Math.max(1, loans);
+  const effectiveMin = effectiveMinCapitalRatio(input.capitalOffsetPp);
+  const rawCapitalCover = cash / Math.max(1, loans);
+  const scaledCapitalCover =
+    effectiveMin === MIN_CAPITAL_RATIO
+      ? rawCapitalCover
+      : rawCapitalCover * (MIN_CAPITAL_RATIO / effectiveMin);
 
   return {
     reserveCover: Math.min(CONFIDENCE_RESERVE_COVER_CAP, cash / Math.max(1, ratio * deposits)),
     // Not `+ postedCapital`: posted capital is a memo of cash already inside
     // the reserve balance, so summing them double-counted the same money.
-    capitalCover: Math.min(CONFIDENCE_CAPITAL_COVER_CAP, cash / Math.max(1, loans)),
+    capitalCover: Math.min(CONFIDENCE_CAPITAL_COVER_CAP, scaledCapitalCover),
     assetQuality: clamp(
       1 -
         clamp(Math.max(0, finiteOrZero(input.arrearsOutstanding)) / loanDenom, 0, 1) *
@@ -169,6 +179,7 @@ export function computeConfidence(input: ConfidenceInput): ConfidenceResult {
     reserveRatioRequired,
     arrearsOutstanding,
     defaultsLastTurn,
+    capitalOffsetPp: input.capitalOffsetPp,
   });
 
   const raw =

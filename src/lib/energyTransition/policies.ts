@@ -17,6 +17,7 @@ import {
   NO_TRANSITION_POLICY,
   applyTransitionAdjustment,
   openingVintageYear,
+  rareEarthRecoveryShare,
   sectorTransitionAdjustment,
   TRANSITION_LAW_SLUGS,
   cleanPowerShare,
@@ -275,9 +276,17 @@ export function withEnergyTransition(
     capacityVintageYear?: number | null;
   },
   operatingType: string,
-  currentYear: number | null | undefined
+  currentYear: number | null | undefined,
+  lawRecoveryPp = 0
 ): AggregatedTechEffects {
-  if (!context || currentYear == null) return effects;
+  if (!context || currentYear == null) {
+    if (lawRecoveryPp === 0) return effects;
+    return applyTransitionAdjustment(
+      effects,
+      { inputPenalty: 0, rareEarthMult: 1 - rareEarthRecoveryShare(0, lawRecoveryPp) },
+      COMMODITY_TYPES
+    );
+  }
   const countryId = sector.countryId ?? "";
   return applyTransitionAdjustment(
     effects,
@@ -288,6 +297,7 @@ export function withEnergyTransition(
       policy: context.policyByCountry.get(countryId) ?? NO_TRANSITION_POLICY,
       cleanShare: context.cleanShareByCountry.get(countryId) ?? 1,
       vintageYear: sectorVintageYear(sector, operatingType, context.startingYear),
+      lawRecoveryPp,
     }),
     COMMODITY_TYPES
   );

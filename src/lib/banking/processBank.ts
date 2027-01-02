@@ -27,6 +27,7 @@ import type { BankCharter, BankLoan, DepositInsuranceFund } from "@/lib/db/types
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
+import { lawLever, type LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { type BankingPolicySnapshot } from "@/lib/banking/policy";
 
@@ -129,6 +130,8 @@ export type BankPassCaches = {
       currencyBalances?: { savings?: Partial<Record<CurrencyCode, number>> };
     }[]
   >;
+  /** Turn-cached mechanical law levers per country (0 extra DB queries). */
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>;
 };
 
 export type BankPassResult = {
@@ -206,6 +209,11 @@ export async function* processOneBank(
   // equity, the ceiling and the loan capacity all count them from this turn.
   const playerDepositsAreLiabilities = savingsReadsAuthoritative(policy, currency);
   const sheetOptions = { playerDepositsAreLiabilities };
+  const bankCountryId = live.countryId ?? getCountryIdForCurrency(currency);
+  const countryLevers = caches.lawLeversByCountry?.get(bankCountryId);
+  const depositInsuranceMult = lawLever(countryLevers, "depositInsuranceMult");
+  const bankruptcyGraceTurns = lawLever(countryLevers, "bankruptcyGraceTurns");
+  const defaultRecoveryMult = lawLever(countryLevers, "defaultRecoveryMult");
 
   // (a) Player depositors, loaded once. The total here and the interest pass
   // in (c) below use the same rows (NPC flow in (b) does not touch player
@@ -584,6 +592,7 @@ export async function* processOneBank(
     cashReserves,
     reserveRatioRequired,
     insuredCap: caches.insuredCapByCurrency?.get(currency),
+    depositInsuranceMult,
   });
   const premiumReceipt =
     caches.premiumReceiptByKey.get(
@@ -633,7 +642,8 @@ export async function* processOneBank(
         caches.txThresholds,
         caches.namedLoansByBank?.get(bankIdHex) ?? (caches.namedLoansByBank ? [] : undefined),
         caches.loanBorrowers,
-        caches.namedLoanEntries
+        caches.namedLoanEntries,
+        bankruptcyGraceTurns
       )
     )
     .finally(() => loanStage?.release());
@@ -669,6 +679,7 @@ export async function* processOneBank(
         requiredReserves:
           (npcDeposits + premiumBasis.playerCashDeposits) * premiumBasis.reserveRatioRequired,
         lendingProfile: charter.lendingProfile,
+        defaultRecoveryMult,
       },
       preloaded: caches.npcBulkInputsByBank?.get(bankIdHex),
       thresholds: caches.txThresholds,

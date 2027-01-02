@@ -433,6 +433,11 @@ export async function settleCommodityPrices(
   };
 
   // ── Landed-price freight settlement ─────────────────────────────────────
+  const lawLeversByCountry = new Map(
+    context.federalBudgets.flatMap((budget) =>
+      budget.countryId && budget.lawLevers ? [[budget.countryId, budget.lawLevers]] : []
+    )
+  );
   const { freightSettlement, freightRampFraction, persistSourcing } =
     await runFreightSettlementPhase(
       context.db,
@@ -443,11 +448,7 @@ export async function settleCommodityPrices(
         allStates: context.allStates,
         stateToCountry: context.stateToCountry,
         roadConditionByState: context.roadConditionByState,
-        lawLeversByCountry: new Map(
-          context.federalBudgets.flatMap((budget) =>
-            budget.countryId && budget.lawLevers ? [[budget.countryId, budget.lawLevers]] : []
-          )
-        ),
+        lawLeversByCountry,
         existingPriceMap,
         ledgerBasePrices: context.LEDGER_BASE_PRICES,
         ledgerEraUnitScale: context.ledgerEraUnitScale,
@@ -601,6 +602,7 @@ export async function settleCommodityPrices(
     commandEconomyEnabled,
     priceCurrentYear,
     freightRampFraction,
+    ...(lawLeversByCountry.size > 0 ? { lawLeversByCountry } : {}),
     ownRouteCorporationIds: (() => {
       const byRoute = new Map<string, Set<string>>();
       for (const sector of ownRouteSectors) {

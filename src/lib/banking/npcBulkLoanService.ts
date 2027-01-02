@@ -13,7 +13,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 
-import { fundedNpcFlowDelta } from "@/lib/banking/rules/loans";
+import { effectiveNpcDefaultRatePercent, fundedNpcFlowDelta } from "@/lib/banking/rules/loans";
 import { npcBulkCashUnit, npcBulkPrincipalAndCash, truncateNpcBulkCash } from "./rules/npcBulkCash";
 
 import { reviveObjectIds, settleTransition } from "@/lib/banking/settlementJournal";
@@ -67,6 +67,8 @@ export type NpcBulkState = {
   requiredReserves: number;
   /** CEO's stance: which credit bands this bank will originate into. */
   lendingProfile?: LendingProfileId;
+  /** Legislated creditor recovery multiplier (>1 trims net credit-loss rate). */
+  defaultRecoveryMult?: number;
 };
 
 export type NpcBulkResult = {
@@ -369,7 +371,10 @@ function planNpcBulkBook(
       // An existing tranche keeps its originated rate; only a fresh one prices
       // at today's rate.
       ratePercent: loan ? (loan.ratePercent ?? entry.ratePercent) : entry.ratePercent,
-      defaultRatePercent: getCreditBand(entry.band).defaultRatePercent,
+      defaultRatePercent: effectiveNpcDefaultRatePercent(
+        getCreditBand(entry.band).defaultRatePercent,
+        state.defaultRecoveryMult
+      ),
     });
   }
 
@@ -379,7 +384,10 @@ function planNpcBulkBook(
       band: undefined,
       target: 0,
       ratePercent: loan.ratePercent ?? lendingRatePercent,
-      defaultRatePercent: getCreditBand(undefined).defaultRatePercent,
+      defaultRatePercent: effectiveNpcDefaultRatePercent(
+        getCreditBand(undefined).defaultRatePercent,
+        state.defaultRecoveryMult
+      ),
     });
   }
 

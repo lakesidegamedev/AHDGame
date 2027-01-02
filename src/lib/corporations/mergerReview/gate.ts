@@ -9,8 +9,11 @@
 
 import { mechanicalLawId } from "@/lib/mechanicalLaws/registry";
 import { getMechanicalLawLevel, getMechanicalLawLevels } from "@/lib/mechanicalLaws/levels";
-import { foreignInvestmentRuleForLevel } from "@/lib/mechanicalLaws/rules";
+import { effectiveForeignInvestmentRule } from "@/lib/mechanicalLaws/rules";
 import { controllingRoot } from "@/lib/mechanicalLaws/guards";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { MergerReview, MergerReviewTrigger } from "@/lib/db/types/mergerReview";
@@ -94,14 +97,31 @@ async function reviewApplies(db: Db, acquirer: Corporation, target: Corporation)
   return true;
 }
 
-/** Foreign Investment Act screening applies: buyer's group is foreign and the act is at screening or caps. */
+async function loadForeignOwnershipStrictness(db: Db, countryId: CountryId): Promise<number> {
+  const col = federalBudgetCollection(db);
+  if (typeof col?.findOne !== "function") return 0;
+  const doc = await col.findOne(
+    { _id: getNationalBudgetId(countryId) },
+    { projection: { lawLevers: 1 } }
+  );
+  return lawLever(doc?.lawLevers, "foreignOwnershipStrictness");
+}
+
+/** Foreign Investment Act screening applies: buyer's group is foreign and the effective rule screens or caps. */
 async function foreignScreeningApplies(
   db: Db,
   acquirer: Corporation,
-  target: Corporation
+  target: Corporation,
+  foreignOwnershipStrictness?: number
 ): Promise<boolean> {
-  const levels = await getMechanicalLawLevels(db, target.countryId as CountryId);
-  const rule = foreignInvestmentRuleForLevel(levels.foreignInvestment).kind;
+  const targetCountry = target.countryId as CountryId;
+  const [levels, strictness] = await Promise.all([
+    getMechanicalLawLevels(db, targetCountry),
+    foreignOwnershipStrictness !== undefined
+      ? Promise.resolve(foreignOwnershipStrictness)
+      : loadForeignOwnershipStrictness(db, targetCountry),
+  ]);
+  const rule = effectiveForeignInvestmentRule(levels.foreignInvestment, strictness).kind;
   if (rule !== "screening" && rule !== "cap") return false;
   const root = await controllingRoot(db, acquirer);
   return root.countryId !== target.countryId;
@@ -119,7 +139,8 @@ export async function assertMergerClearance(
   acquirer: Corporation,
   target: Corporation,
   trigger: MergerReviewTrigger,
-  currentTurn: number
+  currentTurn: number,
+  foreignOwnershipStrictness?: number
 ): Promise<MergerClearance> {
   const reviews = mergerReviewsCollection<MergerReview>(db);
 
@@ -158,7 +179,7 @@ export async function assertMergerClearance(
 
   // Foreign Investment Act screening: a takeover by a group headquartered
   // abroad is referred even below the concentration threshold.
-  const screening = await foreignScreeningApplies(db, acquirer, target);
+  const screening = await foreignScreeningApplies(db, acquirer, target, foreignOwnershipStrictness);
 
   // The country's own competition law (its law book's, else its Competition
   // Act), read through the mechanical levels so a world seeded before the book

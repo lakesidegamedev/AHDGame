@@ -26,6 +26,36 @@ import { truncateNpcBulkCash } from "@/lib/banking/rules/npcBulkCash";
 /** Provisional - consecutive shortfall turns before a named loan defaults. */
 export const ARREARS_DEFAULT_TURNS = 8;
 
+/** Floor on arrears turns before default under strict creditor laws. */
+const MIN_ARREARS_DEFAULT_TURNS = 4;
+
+/** Bounds on the legislated creditor-recovery multiplier. */
+const DEFAULT_RECOVERY_MULT_MIN = 0.7;
+const DEFAULT_RECOVERY_MULT_MAX = 1.4;
+
+/** Effective arrears default threshold after a legislated grace-turn shift. */
+export function effectiveArrearsDefaultTurns(extraGraceTurns = 0): number {
+  const extra =
+    typeof extraGraceTurns === "number" && Number.isFinite(extraGraceTurns)
+      ? Math.round(extraGraceTurns)
+      : 0;
+  if (extra === 0) return ARREARS_DEFAULT_TURNS;
+  return Math.max(MIN_ARREARS_DEFAULT_TURNS, ARREARS_DEFAULT_TURNS + extra);
+}
+
+/** Trim or raise a gross credit-loss rate by creditor recovery law (>1 lowers net loss). */
+export function effectiveNpcDefaultRatePercent(
+  baseDefaultRatePercent: number,
+  defaultRecoveryMult = 1
+): number {
+  const base = Number.isFinite(baseDefaultRatePercent) ? Math.max(0, baseDefaultRatePercent) : 0;
+  const mult =
+    typeof defaultRecoveryMult === "number" && Number.isFinite(defaultRecoveryMult)
+      ? clamp(defaultRecoveryMult, DEFAULT_RECOVERY_MULT_MIN, DEFAULT_RECOVERY_MULT_MAX)
+      : 1;
+  return mult === 1 ? base : base / mult;
+}
+
 /** Max fraction of the household target that can migrate or be lent each turn. */
 export const MAX_NPC_FLOW_PER_TURN_FRACTION = 0.025;
 
@@ -74,7 +104,8 @@ export type NpcLoanBook = {
 export function computeNpcLoanBook(
   lendableDeposits: number,
   lendingRatePercent: number,
-  primeRatePercent?: number
+  primeRatePercent?: number,
+  defaultRecoveryMult = 1
 ): NpcLoanBook {
   const funding = Number.isFinite(lendableDeposits) && lendableDeposits > 0 ? lendableDeposits : 0;
   const rate = Number.isFinite(lendingRatePercent) ? lendingRatePercent : 0;
@@ -91,12 +122,16 @@ export function computeNpcLoanBook(
   );
   const volume = funding * volumeFactor;
 
-  const expectedDefaultRatePercent = clamp(
+  const baseDefaultRatePercent = clamp(
     NPC_LOAN_BOOK_DEFAULT_BASE_PERCENT +
       Math.max(0, rate - NPC_LOAN_BOOK_DEFAULT_RATE_REFERENCE_PERCENT) *
         NPC_LOAN_BOOK_DEFAULT_SENSITIVITY,
     NPC_LOAN_BOOK_DEFAULT_MIN_PERCENT,
     NPC_LOAN_BOOK_DEFAULT_MAX_PERCENT
+  );
+  const expectedDefaultRatePercent = effectiveNpcDefaultRatePercent(
+    baseDefaultRatePercent,
+    defaultRecoveryMult
   );
 
   return { volume, expectedDefaultRatePercent };
@@ -310,13 +345,14 @@ export function namedLoanInstalment(
     | "sbaLine"
     | "unpaidInterest"
   >,
-  turn: number
+  turn: number,
+  extraGraceTurns = 0
 ): LoanInstalment {
   const outstanding = Math.max(0, loan.outstanding ?? 0);
   const arrearsTurns = Math.max(0, Math.floor(loan.arrearsTurns ?? 0));
   const scheduledRemaining = remainingLoanTurns(loan.originatedTurn, loan.termTurns, turn);
   const pastMaturity = turn > loan.originatedTurn + loan.termTurns;
-  const graceRemaining = Math.max(1, ARREARS_DEFAULT_TURNS - arrearsTurns);
+  const graceRemaining = Math.max(1, effectiveArrearsDefaultTurns(extraGraceTurns) - arrearsTurns);
   const remainingTurns =
     arrearsTurns > 0 && (pastMaturity || scheduledRemaining === 1)
       ? Math.max(scheduledRemaining, graceRemaining)

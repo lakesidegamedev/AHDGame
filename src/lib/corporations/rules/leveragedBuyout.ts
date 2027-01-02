@@ -5,7 +5,40 @@
 
 export const LBO_MIN_BUYER_EQUITY_SHARE = 0.15;
 export const LBO_MAX_DEBT_TO_EBITDA = 6.0;
+const LBO_MAX_DEBT_TO_EBITDA_MIN = 3.0;
+const LBO_MAX_DEBT_TO_EBITDA_MAX = 9.0;
 export const LBO_MIN_INTEREST_COVERAGE = 1.5;
+const TAKEOVER_PREMIUM_RATE_MIN = 0.1;
+const TAKEOVER_PREMIUM_RATE_MAX = 0.6;
+
+/** Effective LBO leverage ceiling after a legislated takeover-premium offset (pp). */
+export function effectiveLboMaxDebtToEbitda(takeoverPremiumOffsetPp = 0): number {
+  const offset =
+    typeof takeoverPremiumOffsetPp === "number" && Number.isFinite(takeoverPremiumOffsetPp)
+      ? takeoverPremiumOffsetPp
+      : 0;
+  if (offset === 0) return LBO_MAX_DEBT_TO_EBITDA;
+  return Math.max(
+    LBO_MAX_DEBT_TO_EBITDA_MIN,
+    Math.min(LBO_MAX_DEBT_TO_EBITDA_MAX, LBO_MAX_DEBT_TO_EBITDA - offset / 5)
+  );
+}
+
+/** Effective hostile-takeover buyout premium rate after a legislated offset (pp). */
+export function effectiveTakeoverPremiumRate(
+  basePremiumRate: number,
+  takeoverPremiumOffsetPp = 0
+): number {
+  const offset =
+    typeof takeoverPremiumOffsetPp === "number" && Number.isFinite(takeoverPremiumOffsetPp)
+      ? takeoverPremiumOffsetPp
+      : 0;
+  if (offset === 0) return basePremiumRate;
+  return Math.max(
+    TAKEOVER_PREMIUM_RATE_MIN,
+    Math.min(TAKEOVER_PREMIUM_RATE_MAX, basePremiumRate + offset / 100)
+  );
+}
 
 export type LboRejection =
   | "invalid_purchase_price"
@@ -14,8 +47,16 @@ export type LboRejection =
   | "insufficient_interest_coverage";
 
 /** New debt two companies can carry between them on their joint yearly earnings. */
-export function leveragedBuyoutDebtRoom(annualEarnings: number, existingDebt: number): number {
-  return Math.max(0, Math.max(0, annualEarnings) * LBO_MAX_DEBT_TO_EBITDA - existingDebt);
+export function leveragedBuyoutDebtRoom(
+  annualEarnings: number,
+  existingDebt: number,
+  takeoverPremiumOffsetPp = 0
+): number {
+  return Math.max(
+    0,
+    Math.max(0, annualEarnings) * effectiveLboMaxDebtToEbitda(takeoverPremiumOffsetPp) -
+      existingDebt
+  );
 }
 
 /** Opening loan offer: the cash shortfall, kept inside the share a bank will fund. */
@@ -33,6 +74,8 @@ export interface LboUnderwritingInput {
   existingBuyerDebt: number;
   existingTargetDebt: number;
   annualInterestRate: number;
+  /** Legislated takeover-premium offset (pp): >0 tightens leverage cap, <0 loosens it. */
+  takeoverPremiumOffsetPp?: number;
 }
 
 export interface LboUnderwritingDecision {
@@ -79,12 +122,17 @@ export function evaluateLeveragedBuyout(input: LboUnderwritingInput): LboUnderwr
   const annualDebtInterest = totalProFormaDebt * rate;
   const interestCoverage =
     annualDebtInterest > 0 ? combinedAnnualEbitda / annualDebtInterest : Infinity;
-  const maxDebtSupported = leveragedBuyoutDebtRoom(combinedAnnualEbitda, existingDebt);
+  const maxDebtToEbitda = effectiveLboMaxDebtToEbitda(input.takeoverPremiumOffsetPp);
+  const maxDebtSupported = leveragedBuyoutDebtRoom(
+    combinedAnnualEbitda,
+    existingDebt,
+    input.takeoverPremiumOffsetPp
+  );
 
   const rejectionReasons: LboRejection[] = [];
   if (price <= 0) rejectionReasons.push("invalid_purchase_price");
   if (equityShare < LBO_MIN_BUYER_EQUITY_SHARE) rejectionReasons.push("insufficient_equity_share");
-  if (proFormaDebtToEbitda > LBO_MAX_DEBT_TO_EBITDA) rejectionReasons.push("leverage_cap_exceeded");
+  if (proFormaDebtToEbitda > maxDebtToEbitda) rejectionReasons.push("leverage_cap_exceeded");
   if (interestCoverage < LBO_MIN_INTEREST_COVERAGE) {
     rejectionReasons.push("insufficient_interest_coverage");
   }

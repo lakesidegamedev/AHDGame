@@ -4,10 +4,10 @@ import { runResetLawPriceGrid240 } from "./resetLawPriceGrid240";
 describe("1991 national law-price grid, 240 turns per option", () => {
   const runs = runResetLawPriceGrid240();
 
-  it("exercises all five levels of all 67 families in three countries", () => {
-    expect(runs).toHaveLength(1005);
+  it("exercises all five levels of all 92 families in three countries", () => {
+    expect(runs).toHaveLength(1380);
     for (const country of ["US", "UK", "JP"] as const) {
-      expect(runs.filter((run) => run.country === country)).toHaveLength(335);
+      expect(runs.filter((run) => run.country === country)).toHaveLength(460);
     }
     expect(
       runs.every(

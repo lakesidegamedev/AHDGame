@@ -230,8 +230,38 @@ export const RUN_FAILURE_COVER_FRACTION = 0.5;
 /** Capital as a share of the loan book below which a bank must recapitalize. */
 export const MIN_CAPITAL_RATIO = 0.08;
 
+/** Safe bounds on the legislated minimum capital ratio. */
+const MIN_CAPITAL_RATIO_FLOOR = 0.04;
+const MIN_CAPITAL_RATIO_CEILING = 0.16;
+
 /** Ratio the bank must still clear AFTER the supervisory shock to distribute. */
 export const STRESS_CAPITAL_RATIO = 0.06;
+
+/** Safe bounds on the legislated post-stress capital ratio. */
+const STRESS_CAPITAL_RATIO_FLOOR = 0.03;
+const STRESS_CAPITAL_RATIO_CEILING = 0.13;
+
+/** Effective minimum capital ratio after a legislated offset in percentage points. */
+export function effectiveMinCapitalRatio(capitalOffsetPp = 0): number {
+  const offset =
+    typeof capitalOffsetPp === "number" && Number.isFinite(capitalOffsetPp) ? capitalOffsetPp : 0;
+  if (offset === 0) return MIN_CAPITAL_RATIO;
+  return Math.max(
+    MIN_CAPITAL_RATIO_FLOOR,
+    Math.min(MIN_CAPITAL_RATIO_CEILING, MIN_CAPITAL_RATIO + offset / 100)
+  );
+}
+
+/** Effective post-stress capital ratio after a legislated offset in percentage points. */
+export function effectiveStressCapitalRatio(capitalOffsetPp = 0): number {
+  const offset =
+    typeof capitalOffsetPp === "number" && Number.isFinite(capitalOffsetPp) ? capitalOffsetPp : 0;
+  if (offset === 0) return STRESS_CAPITAL_RATIO;
+  return Math.max(
+    STRESS_CAPITAL_RATIO_FLOOR,
+    Math.min(STRESS_CAPITAL_RATIO_CEILING, STRESS_CAPITAL_RATIO + offset / 100)
+  );
+}
 
 /**
  * Flat share of the book assumed to default at once when no band mix is
@@ -248,12 +278,15 @@ export const STRESS_LOSS_FRACTION = 0.15;
  */
 export function capitalRetainedOnDistribution(
   riskAssets: number,
-  stressLossFraction: number = STRESS_LOSS_FRACTION
+  stressLossFraction: number = STRESS_LOSS_FRACTION,
+  capitalOffsetPp: number = 0
 ): number {
   const assets = nonNegative(riskAssets);
   if (assets <= 0) return 0;
   const loss = assets * Math.min(1, nonNegative(stressLossFraction));
-  return Math.max(MIN_CAPITAL_RATIO * assets, loss + STRESS_CAPITAL_RATIO * (assets - loss));
+  const minRatio = effectiveMinCapitalRatio(capitalOffsetPp);
+  const stressRatio = effectiveStressCapitalRatio(capitalOffsetPp);
+  return Math.max(minRatio * assets, loss + stressRatio * (assets - loss));
 }
 
 export interface BankBalanceSheetInput extends BalanceSheetOptions {
@@ -265,6 +298,8 @@ export interface BankBalanceSheetInput extends BalanceSheetOptions {
    * the caller has not loaded the corp's sectors; the equity cap still applies.
    */
   capacityCeiling?: number;
+  /** Legislated shift to bank minimum and stress capital ratios (percentage points). */
+  capitalOffsetPp?: number;
 }
 
 /**
@@ -345,7 +380,11 @@ export function bankBalanceSheet(input: BankBalanceSheetInput): BankBalanceSheet
   const stressFraction = Number.isFinite(charter?.appliedStressLossFraction)
     ? charter!.appliedStressLossFraction!
     : STRESS_LOSS_FRACTION;
-  const retainedCapital = capitalRetainedOnDistribution(riskAssets, stressFraction);
+  const retainedCapital = capitalRetainedOnDistribution(
+    riskAssets,
+    stressFraction,
+    input.capitalOffsetPp
+  );
   const distributable =
     standing && !mayDistribute(standing)
       ? 0

@@ -106,6 +106,7 @@ import { crisesCollection } from "@/lib/db/repositories/crises";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
 import { resetMetricSnapshotsCollection } from "@/lib/db/repositories/resetMetricSnapshots";
 import { climateFeedbackStateCollection } from "@/lib/db/repositories/climateFeedbackState";
+import { resolveSectorLawMarginPp } from "./lawLeverLookups";
 
 const BASE_EXTRACTION_RATES = new Map(
   (SECTOR_SUPPLY.extraction ?? []).map(({ commodity, rate }) => [commodity, rate] as const)
@@ -300,6 +301,8 @@ export async function buildExtractionAndPortfolioLookups({
   extractionRebalanceConfig,
   econScaleByCountry,
   worldPreset,
+  lawLeversByCountry,
+  lawLeversByState,
   gameState: preloadedGameState,
   preloadedReads,
 }: {
@@ -368,6 +371,8 @@ export async function buildExtractionAndPortfolioLookups({
   } | null;
   econScaleByCountry?: ReadonlyMap<string, number> | null;
   worldPreset?: string;
+  lawLeversByCountry?: CorporationLookups["lawLeversByCountry"];
+  lawLeversByState?: CorporationLookups["lawLeversByState"];
 }) {
   const extractionSectors = allSectors.filter((s) => s.sectorType === "extraction");
   const extractionCapacityUtilBySector = new Map<
@@ -717,7 +722,16 @@ export async function buildExtractionAndPortfolioLookups({
       const id = String(s._id);
       if (NATIONAL_SCOPE_IDS.has(id)) continue;
       const exposure = climateExposureFromTags(getClimateExposureTags(s.countryId, id));
-      const entries = climateEffectEntries(pressure, exposure);
+      const farmSupportPp =
+        lawLeversByCountry || lawLeversByState
+          ? resolveSectorLawMarginPp(
+              "agriculture",
+              null,
+              lawLeversByCountry?.get(s.countryId),
+              lawLeversByState?.get(id)
+            ).agriculturePp
+          : 0;
+      const entries = climateEffectEntries(pressure, exposure, farmSupportPp);
       if (entries.length > 0)
         activeDisasterEffectsByState.set(id, [
           ...(activeDisasterEffectsByState.get(id) ?? []),

@@ -13,7 +13,10 @@ import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { statesCollection } from "@/lib/db/repositories/states";
 import type { LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
-import { resolveCapexBuildCostMult } from "@/lib/turn/corporation/lawLeverLookups";
+import {
+  resolveCapexBuildCostMult,
+  resolveForeignBuildCapexMult,
+} from "@/lib/turn/corporation/lawLeverLookups";
 import { CAPEX_BOM_COMMODITIES } from "@/lib/corporations/rules/capexBom";
 import {
   loadCapexLiveBomContext,
@@ -104,7 +107,8 @@ export async function loadBuildCapexMultiplier(
   db: Db,
   countryId: CountryId | string,
   stateId: string,
-  batchContext?: CapacityBuildBatchContext
+  batchContext?: CapacityBuildBatchContext,
+  isForeignInvestor?: boolean
 ): Promise<number> {
   const readFederal = () =>
     federalBudgetCollection(db)
@@ -131,7 +135,9 @@ export async function loadBuildCapexMultiplier(
       })())
     : readState();
   const [fedLevers, stateLevers] = await Promise.all([fedPromise, statePromise]);
-  return resolveCapexBuildCostMult(fedLevers, stateLevers);
+  const base = resolveCapexBuildCostMult(fedLevers, stateLevers);
+  if (!isForeignInvestor) return base;
+  return base * resolveForeignBuildCapexMult(fedLevers, true);
 }
 
 export function loadBatchGameConfig(

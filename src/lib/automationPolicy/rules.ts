@@ -62,11 +62,14 @@ const RETENTION_BY_LAW = {
 export const MAX_CREW_RETENTION = 0.45;
 
 /** Share (0 to 0.45) of the shed crew that automated plants keep under the laws. */
-export function automationCrewRetention(policy: AutomationPolicy): number {
+export function automationCrewRetention(policy: AutomationPolicy, lawRetentionPp = 0): number {
   let shed = 1;
   for (const key of Object.keys(RETENTION_BY_LAW) as Array<keyof typeof RETENTION_BY_LAW>)
     shed *= 1 - RETENTION_BY_LAW[key][level(policy[key])];
-  return Math.min(MAX_CREW_RETENTION, 1 - shed);
+  const base = Math.min(MAX_CREW_RETENTION, 1 - shed);
+  const extra = finite(lawRetentionPp);
+  if (extra === 0) return base;
+  return clamp(base + extra / 100, 0, MAX_CREW_RETENTION);
 }
 
 /**

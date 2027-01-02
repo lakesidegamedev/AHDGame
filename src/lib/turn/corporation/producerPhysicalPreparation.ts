@@ -28,15 +28,18 @@ import type { Corporation, CorporateSector } from "@/lib/db/types";
 import type { InternalSupplyPolicy } from "@/lib/market/internalSupply/rules";
 import {
   COMMODITY_BASE_PRICES,
-  type ExtractableResource,
   eraScaledBasePrices,
-  EXTRACTABLE_RESOURCES,
   type CommodityType,
 } from "@/lib/constants/commodities";
 import {
   cachedCommodityEntries,
+  producerAutomationLabourFactor,
+  producerAutomationResolver,
+  producerBudgetCurrencyByCountry,
   producerCommodity,
+  producerLawRecoveryPp,
   producerRecipeCommodities,
+  resourceSupplySignature,
   scaledCommodityRates,
   withStateBooks,
 } from "./producerPhysicalHelpers";
@@ -56,9 +59,7 @@ import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree/effects";
 import { withSunsetPenalty } from "@/lib/constants/techTree/sunset";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { withEnergyTransition } from "@/lib/energyTransition/policies";
-import { lawAdjustedLabourFactor, lawWageCostMultiplier } from "@/lib/automationPolicy/policies";
-import { retainedLabourFactor } from "@/lib/automationPolicy/rules";
-import { createSectorAutomationResolver } from "./sectorTurn/turnCache";
+import { lawWageCostMultiplier } from "@/lib/automationPolicy/policies";
 import { activeCapacityConstraintFactor } from "@/lib/corporations/investment/rules";
 import {
   LOW_USE_COLD_UPKEEP_FRACTION,
@@ -345,7 +346,8 @@ export type ProducerPhysicalEnv = Pick<
         CorporationLookups,
         | "exchangeRatesByCurrency"
         | "federalBudgets"
-        | "preset"
+        | "lawLeversByCountry"
+        | "lawLeversByState"
         | "econWorkerScaleByCountry"
         | "conglomerateScopeByCorpId"
         | "marketShareBySectorId"
@@ -401,19 +403,6 @@ type RecipePolicyVariant = {
 
 const EMPTY_OUTPUT_STOCK = Object.freeze([]);
 const EMPTY_OUTPUT_HISTORY: Readonly<Record<string, number>> = Object.freeze({});
-
-function resourceSupplySignature(
-  supply: CommodityRates,
-  resources: Partial<Record<ExtractableResource, number>>
-): number {
-  // Resource capacity filters the recipe by availability; its amount constrains the run separately.
-  let signature = 0;
-  for (let i = 0; i < EXTRACTABLE_RESOURCES.length; i++) {
-    const resource = EXTRACTABLE_RESOURCES[i];
-    if ((supply[resource] ?? 0) > 0 && (resources?.[resource] ?? 0) <= 0) signature |= 1 << i;
-  }
-  return signature;
-}
 
 function prepareStrategyRecipe(
   env: ProducerPhysicalEnv,
@@ -531,7 +520,9 @@ type StatePrepMeta = {
 /** Recipe and quote caches use one turn's rules and market inputs. */
 export function createProducerPhysicalScratch(
   policyByCountry?: ProducerPhysicalEnv["lookups"]["automationPolicyByCountry"],
-  payrollRates?: ReturnType<typeof createSectorPayrollRates>
+  payrollRates?: ReturnType<typeof createSectorPayrollRates>,
+  lawLeversByCountry?: ProducerPhysicalEnv["lookups"]["lawLeversByCountry"],
+  lawLeversByState?: ProducerPhysicalEnv["lookups"]["lawLeversByState"]
 ) {
   return {
     strategyRatesCache: new Map<string, Map<string, ReturnType<typeof prepareStrategyRecipe>>>(),
@@ -543,7 +534,11 @@ export function createProducerPhysicalScratch(
       Map<string, Map<string, Map<CurrencyCode, WalletRecipients>>>
     >(),
     commodityScratch: new Set<string>(),
-    automationFor: policyByCountry ? createSectorAutomationResolver(policyByCountry) : undefined,
+    automationFor: producerAutomationResolver(
+      policyByCountry,
+      lawLeversByCountry,
+      lawLeversByState
+    ),
     stateMetricMargins: new Map() as Parameters<typeof stateMarginCacheFor>[0],
     stateMeta: new Map<string, StatePrepMeta>(),
     consumerShare: undefined as number | undefined,
@@ -592,15 +587,9 @@ export function prepareProducerPhysicalSector(input: {
     env.producerOpeningTurn ??
     currentTurn - 1;
   const countryId = sector.countryId ?? corp.countryId;
-  const budgetCurrencyByCountry = new Map<string, CurrencyCode>();
-  for (const b of lookups.federalBudgets ?? []) {
-    if (b.countryId && b.currencyCode) {
-      budgetCurrencyByCountry.set(String(b.countryId), b.currencyCode as CurrencyCode);
-    }
-  }
   const currency = resolveSectorHostCurrencyCode(sector, corp, {
     preset: lookups.preset,
-    budgetCurrencyByCountry,
+    budgetCurrencyByCountry: producerBudgetCurrencyByCountry(lookups.federalBudgets),
   });
   if (!countryId || !currency) throw new Error("Producer location requires a reconciled currency");
   if (!Number.isFinite(input.inputPriceHeadroom) || input.inputPriceHeadroom <= 0)
@@ -654,7 +643,8 @@ export function prepareProducerPhysicalSector(input: {
       lookups.energyTransition,
       sector,
       operatingType,
-      currentYear
+      currentYear,
+      producerLawRecoveryPp(lookups, countryId, sector.stateId)
     );
   // Automation levies are paid to the treasury at settlement, not folded into input rates.
   const tech = transitionTech;
@@ -1201,7 +1191,7 @@ export function prepareProducerPhysicalSector(input: {
   if ((env.demandPlanStage ?? 0) >= 1 || runPlan) plan.plannedRunShare = runShare;
   if (runPlan) plan.priorGlutTurns = glutTurnsThrough(lastReceipt);
   const runningFraction = plan.activeFraction * runShare;
-  const automation = scratch?.automationFor?.(countryId);
+  const automation = scratch?.automationFor?.(countryId, sector.stateId);
   let stateMeta = scratch?.stateMeta?.get(sector.stateId);
   if (!stateMeta) {
     stateMeta = {
@@ -1229,9 +1219,13 @@ export function prepareProducerPhysicalSector(input: {
     labourDemandByState: env.labourDemandByState,
     labourDemandWageIndexByState: env.labourDemandWageIndexByState,
     wageLevel: sector.wageLevel,
-    labourPerUnitFactor: automation
-      ? retainedLabourFactor(crewFactor, automation.crewRetention)
-      : lawAdjustedLabourFactor(crewFactor, lookups.automationPolicyByCountry, countryId),
+    labourPerUnitFactor: producerAutomationLabourFactor(
+      crewFactor,
+      automation,
+      lookups,
+      countryId,
+      sector.stateId
+    ),
     econWorkerScale: lookups.econWorkerScaleByCountry?.get(countryId),
   });
   const staffedShare =
@@ -1306,13 +1300,11 @@ export function prepareProducerPhysicalSector(input: {
     const conc = input.corpFacts
       ? input.corpFacts.soeConcentration
       : (lookups.stateOwnershipConcentrationByCountry?.get(corp.countryOwnerId ?? "") ?? 0);
+    const gov = metrics?.governance;
     soeEfficiencyPp = computeSoeEfficiencyPenalty({
-      corruptionIndex:
-        metrics?.governance?.corruptionIndex?.value ?? politicalSoe?.corruptionIndex ?? null,
+      corruptionIndex: gov?.corruptionIndex?.value ?? politicalSoe?.corruptionIndex ?? null,
       governmentTransparency:
-        metrics?.governance?.governmentTransparency?.value ??
-        politicalSoe?.governmentTransparency ??
-        null,
+        gov?.governmentTransparency?.value ?? politicalSoe?.governmentTransparency ?? null,
       priceControlled: soeMandate?.priceControlled === true,
       employmentGuaranteed: soeMandate?.employmentGuaranteed === true,
       concentrationMultiplier: sociMultiplier(conc),

@@ -1006,7 +1006,13 @@ export async function placeCapacityBuild(
       eraUnitScale,
       countryId,
     }),
-    loadBuildCapexMultiplier(db, countryId, sector.stateId, batchContext),
+    loadBuildCapexMultiplier(
+      db,
+      countryId,
+      sector.stateId,
+      batchContext,
+      corporation.countryId !== countryId
+    ),
   ]);
   const liveBomPriceIndex = capexLiveBom.liveBomPriceIndexOf(sector.sectorType);
 

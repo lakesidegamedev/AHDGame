@@ -570,7 +570,13 @@ export async function buildSectorDetailPlantsTier({
       governorConfig
         ? Promise.resolve(resolvePlantBuildPriceScale(governorConfig.plantBuildPriceScale))
         : loadPlantBuildPriceScale(db),
-      loadBuildCapexMultiplier(db, sectorCountryId, sector.stateId),
+      loadBuildCapexMultiplier(
+        db,
+        sectorCountryId,
+        sector.stateId,
+        undefined,
+        corporation.countryId !== sectorCountryId
+      ),
     ]);
 
     if (isFundedWorld) {

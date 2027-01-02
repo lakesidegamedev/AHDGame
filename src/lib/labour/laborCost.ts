@@ -91,6 +91,16 @@ export interface LabourContext {
   unionsBannedByCountry?: ReadonlySet<string>;
   /** Strongest clandestine cell per banned country and industry. No legal union powers follow from it. */
   undergroundStrengthByCountrySector?: ReadonlyMap<string, number>;
+  /** Aggregated per-country mechanical law levers (workweek, family leave, gig rules). */
+  lawLeversByCountry?: ReadonlyMap<
+    string,
+    Partial<import("@/lib/resetLegislation/rules/lawLevers").LawLevers>
+  >;
+  /** Aggregated per-state mechanical law levers (workweek, family leave, gig rules). */
+  lawLeversByState?: ReadonlyMap<
+    string,
+    Partial<import("@/lib/resetLegislation/rules/lawLevers").LawLevers>
+  >;
 }
 
 /** Inert context, labor folded into maintenance exactly as before the system. */

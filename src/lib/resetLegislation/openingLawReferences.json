@@ -7403,5 +7403,1505 @@
     "currentLaw": "No dedicated public pension sustainability law",
     "legalNote": "Public retirement benefit funding and solvency standards follow baseline statutory formulas until reformed.",
     "sourceComponents": []
+  },
+  {
+    "key": "US:national:L68",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L68",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated bank capital and supervision law",
+    "legalNote": "Bank capital ratios, stress tests, and prudential oversight follow baseline regulatory rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L68",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L68",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated bank capital and supervision law",
+    "legalNote": "Bank capital ratios, stress tests, and prudential oversight follow baseline regulatory rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L68",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L68",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated bank capital and supervision law",
+    "legalNote": "Bank capital ratios, stress tests, and prudential oversight follow baseline regulatory rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L68",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L68",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Bank capital and supervision is a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L68",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L68",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Bank capital and supervision is a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L68",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L68",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Bank capital and supervision is a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L69",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L69",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated deposit insurance and lending cap law",
+    "legalNote": "Insured deposit ceilings and consumer interest-rate rules follow baseline banking law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L69",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L69",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated deposit insurance and lending cap law",
+    "legalNote": "Insured deposit ceilings and consumer interest-rate rules follow baseline banking law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L69",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L69",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated deposit insurance and lending cap law",
+    "legalNote": "Insured deposit ceilings and consumer interest-rate rules follow baseline banking law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L69",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L69",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Deposit insurance and national lending caps are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L69",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L69",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Deposit insurance and national lending caps are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L69",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L69",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Deposit insurance and national lending caps are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L70",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L70",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated central bank mandate law",
+    "legalNote": "Central bank inflation targeting and treasury coordination follow baseline statutory charters until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L70",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L70",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated central bank mandate law",
+    "legalNote": "Central bank inflation targeting and treasury coordination follow baseline statutory charters until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L70",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L70",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated central bank mandate law",
+    "legalNote": "Central bank inflation targeting and treasury coordination follow baseline statutory charters until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L70",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L70",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Central bank mandate and monetary policy are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L70",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L70",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Central bank mandate and monetary policy are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L70",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L70",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Central bank mandate and monetary policy are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L71",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L71",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated bankruptcy and debt restructuring law",
+    "legalNote": "Insolvency grace periods, discharge standards, and creditor recovery follow baseline court rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L71",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L71",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated bankruptcy and debt restructuring law",
+    "legalNote": "Insolvency grace periods, discharge standards, and creditor recovery follow baseline court rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L71",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L71",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated bankruptcy and debt restructuring law",
+    "legalNote": "Insolvency grace periods, discharge standards, and creditor recovery follow baseline court rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L71",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L71",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated bankruptcy and debt restructuring law",
+    "legalNote": "Insolvency grace periods, discharge standards, and creditor recovery follow baseline court rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L71",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L71",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated bankruptcy and debt restructuring law",
+    "legalNote": "Insolvency grace periods, discharge standards, and creditor recovery follow baseline court rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L71",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L71",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated bankruptcy and debt restructuring law",
+    "legalNote": "Insolvency grace periods, discharge standards, and creditor recovery follow baseline court rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L72",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L72",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated takeover and buyback law",
+    "legalNote": "Corporate merger review, hostile buyout rules, and share buybacks follow general commercial law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L72",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L72",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated takeover and buyback law",
+    "legalNote": "Corporate merger review, hostile buyout rules, and share buybacks follow general commercial law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L72",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L72",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated takeover and buyback law",
+    "legalNote": "Corporate merger review, hostile buyout rules, and share buybacks follow general commercial law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L72",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L72",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Corporate takeover and buyback regulation is a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L72",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L72",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Corporate takeover and buyback regulation is a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L72",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L72",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Corporate takeover and buyback regulation is a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L73",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L73",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated foreign ownership and capital control law",
+    "legalNote": "Inbound foreign equity screening and cross-border capital flows follow baseline trade law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L73",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L73",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated foreign ownership and capital control law",
+    "legalNote": "Inbound foreign equity screening and cross-border capital flows follow baseline trade law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L73",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L73",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated foreign ownership and capital control law",
+    "legalNote": "Inbound foreign equity screening and cross-border capital flows follow baseline trade law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L73",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L73",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Foreign ownership and capital controls are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L73",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L73",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Foreign ownership and capital controls are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L73",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L73",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Foreign ownership and capital controls are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L74",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L74",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated state enterprise and privatization law",
+    "legalNote": "Public utility ownership, commercial boards, and privatization follow existing charters until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L74",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L74",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated state enterprise and privatization law",
+    "legalNote": "Public utility ownership, commercial boards, and privatization follow existing charters until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L74",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L74",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated state enterprise and privatization law",
+    "legalNote": "Public utility ownership, commercial boards, and privatization follow existing charters until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L74",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L74",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated state enterprise and privatization law",
+    "legalNote": "Public utility ownership, commercial boards, and privatization follow existing charters until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L74",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L74",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated state enterprise and privatization law",
+    "legalNote": "Public utility ownership, commercial boards, and privatization follow existing charters until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L74",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L74",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated state enterprise and privatization law",
+    "legalNote": "Public utility ownership, commercial boards, and privatization follow existing charters until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L75",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L75",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated mining and resource royalty law",
+    "legalNote": "Mineral and fuel royalties and prospecting permits follow baseline resource statutes until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L75",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L75",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated mining and resource royalty law",
+    "legalNote": "Mineral and fuel royalties and prospecting permits follow baseline resource statutes until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L75",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L75",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated mining and resource royalty law",
+    "legalNote": "Mineral and fuel royalties and prospecting permits follow baseline resource statutes until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L75",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L75",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated mining and resource royalty law",
+    "legalNote": "Mineral and fuel royalties and prospecting permits follow baseline resource statutes until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L75",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L75",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated mining and resource royalty law",
+    "legalNote": "Mineral and fuel royalties and prospecting permits follow baseline resource statutes until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L75",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L75",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated mining and resource royalty law",
+    "legalNote": "Mineral and fuel royalties and prospecting permits follow baseline resource statutes until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L76",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L76",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated strategic mineral and energy reserve law",
+    "legalNote": "Emergency fuel stockpiles and critical-mineral recycling follow baseline contingency rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L76",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L76",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated strategic mineral and energy reserve law",
+    "legalNote": "Emergency fuel stockpiles and critical-mineral recycling follow baseline contingency rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L76",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L76",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated strategic mineral and energy reserve law",
+    "legalNote": "Emergency fuel stockpiles and critical-mineral recycling follow baseline contingency rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L76",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L76",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Strategic mineral and energy reserves are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L76",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L76",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Strategic mineral and energy reserves are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L76",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L76",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Strategic mineral and energy reserves are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L77",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L77",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated agriculture and farm price law",
+    "legalNote": "Farm price supports, crop insurance, and agricultural market rules follow baseline statutes until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L77",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L77",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated agriculture and farm price law",
+    "legalNote": "Farm price supports, crop insurance, and agricultural market rules follow baseline statutes until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L77",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L77",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated agriculture and farm price law",
+    "legalNote": "Farm price supports, crop insurance, and agricultural market rules follow baseline statutes until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L77",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L77",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated agriculture and farm price law",
+    "legalNote": "Farm price supports, crop insurance, and agricultural market rules follow baseline statutes until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L77",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L77",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated agriculture and farm price law",
+    "legalNote": "Farm price supports, crop insurance, and agricultural market rules follow baseline statutes until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L77",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L77",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated agriculture and farm price law",
+    "legalNote": "Farm price supports, crop insurance, and agricultural market rules follow baseline statutes until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L78",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L78",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated raw-material export and refining law",
+    "legalNote": "Unprocessed mineral exports and domestic refining incentives follow general trade rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L78",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L78",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated raw-material export and refining law",
+    "legalNote": "Unprocessed mineral exports and domestic refining incentives follow general trade rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L78",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L78",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated raw-material export and refining law",
+    "legalNote": "Unprocessed mineral exports and domestic refining incentives follow general trade rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L78",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L78",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Raw-material export controls are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L78",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L78",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Raw-material export controls are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L78",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L78",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Raw-material export controls are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L79",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L79",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated workweek and overtime law",
+    "legalNote": "Standard weekly hours, overtime rates, and shift-notice rules follow baseline labor law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L79",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L79",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated workweek and overtime law",
+    "legalNote": "Standard weekly hours, overtime rates, and shift-notice rules follow baseline labor law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L79",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L79",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated workweek and overtime law",
+    "legalNote": "Standard weekly hours, overtime rates, and shift-notice rules follow baseline labor law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L79",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L79",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated workweek and overtime law",
+    "legalNote": "Standard weekly hours, overtime rates, and shift-notice rules follow baseline labor law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L79",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L79",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated workweek and overtime law",
+    "legalNote": "Standard weekly hours, overtime rates, and shift-notice rules follow baseline labor law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L79",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L79",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated workweek and overtime law",
+    "legalNote": "Standard weekly hours, overtime rates, and shift-notice rules follow baseline labor law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L80",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L80",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated paid family and medical leave law",
+    "legalNote": "Parental and medical leave benefits follow baseline employment standards until a dedicated law is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L80",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L80",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated paid family and medical leave law",
+    "legalNote": "Parental and medical leave benefits follow baseline employment standards until a dedicated law is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L80",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L80",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated paid family and medical leave law",
+    "legalNote": "Parental and medical leave benefits follow baseline employment standards until a dedicated law is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L80",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L80",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated paid family and medical leave law",
+    "legalNote": "Parental and medical leave benefits follow baseline employment standards until a dedicated law is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L80",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L80",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated paid family and medical leave law",
+    "legalNote": "Parental and medical leave benefits follow baseline employment standards until a dedicated law is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L80",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L80",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated paid family and medical leave law",
+    "legalNote": "Parental and medical leave benefits follow baseline employment standards until a dedicated law is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L81",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L81",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated workplace safety and gig-worker law",
+    "legalNote": "Occupational hazard enforcement and contractor classification follow baseline labor rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L81",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L81",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated workplace safety and gig-worker law",
+    "legalNote": "Occupational hazard enforcement and contractor classification follow baseline labor rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L81",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L81",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated workplace safety and gig-worker law",
+    "legalNote": "Occupational hazard enforcement and contractor classification follow baseline labor rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L81",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L81",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated workplace safety and gig-worker law",
+    "legalNote": "Occupational hazard enforcement and contractor classification follow baseline labor rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L81",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L81",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated workplace safety and gig-worker law",
+    "legalNote": "Occupational hazard enforcement and contractor classification follow baseline labor rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L81",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L81",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated workplace safety and gig-worker law",
+    "legalNote": "Occupational hazard enforcement and contractor classification follow baseline labor rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L82",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L82",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated automation and worker transition law",
+    "legalNote": "Robotics deployment, crew retention, and worker retraining follow general employment law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L82",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L82",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated automation and worker transition law",
+    "legalNote": "Robotics deployment, crew retention, and worker retraining follow general employment law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L82",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L82",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated automation and worker transition law",
+    "legalNote": "Robotics deployment, crew retention, and worker retraining follow general employment law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L82",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L82",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated automation and worker transition law",
+    "legalNote": "Robotics deployment, crew retention, and worker retraining follow general employment law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L82",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L82",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated automation and worker transition law",
+    "legalNote": "Robotics deployment, crew retention, and worker retraining follow general employment law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L82",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L82",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated automation and worker transition law",
+    "legalNote": "Robotics deployment, crew retention, and worker retraining follow general employment law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L83",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L83",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated campaign finance and PAC limit law",
+    "legalNote": "Campaign contribution caps, PAC spending, and public matching follow baseline election law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L83",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L83",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated campaign finance and PAC limit law",
+    "legalNote": "Campaign contribution caps, PAC spending, and public matching follow baseline election law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L83",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L83",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated campaign finance and PAC limit law",
+    "legalNote": "Campaign contribution caps, PAC spending, and public matching follow baseline election law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L83",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L83",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated campaign finance and PAC limit law",
+    "legalNote": "Campaign contribution caps, PAC spending, and public matching follow baseline election law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L83",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L83",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated campaign finance and PAC limit law",
+    "legalNote": "Campaign contribution caps, PAC spending, and public matching follow baseline election law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L83",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L83",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated campaign finance and PAC limit law",
+    "legalNote": "Campaign contribution caps, PAC spending, and public matching follow baseline election law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L84",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L84",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated lobbying and revolving-door law",
+    "legalNote": "Lobbyist disclosures, gift bans, and cooling-off periods follow baseline ethics rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L84",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L84",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated lobbying and revolving-door law",
+    "legalNote": "Lobbyist disclosures, gift bans, and cooling-off periods follow baseline ethics rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L84",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L84",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated lobbying and revolving-door law",
+    "legalNote": "Lobbyist disclosures, gift bans, and cooling-off periods follow baseline ethics rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L84",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L84",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated lobbying and revolving-door law",
+    "legalNote": "Lobbyist disclosures, gift bans, and cooling-off periods follow baseline ethics rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L84",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L84",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated lobbying and revolving-door law",
+    "legalNote": "Lobbyist disclosures, gift bans, and cooling-off periods follow baseline ethics rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L84",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L84",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated lobbying and revolving-door law",
+    "legalNote": "Lobbyist disclosures, gift bans, and cooling-off periods follow baseline ethics rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L85",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L85",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated redistricting and voting rules law",
+    "legalNote": "District boundary drawing and voter registration rules follow baseline electoral statutes until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L85",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L85",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated redistricting and voting rules law",
+    "legalNote": "District boundary drawing and voter registration rules follow baseline electoral statutes until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L85",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L85",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated redistricting and voting rules law",
+    "legalNote": "District boundary drawing and voter registration rules follow baseline electoral statutes until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L85",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L85",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated redistricting and voting rules law",
+    "legalNote": "District boundary drawing and voter registration rules follow baseline electoral statutes until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L85",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L85",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated redistricting and voting rules law",
+    "legalNote": "District boundary drawing and voter registration rules follow baseline electoral statutes until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L85",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L85",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated redistricting and voting rules law",
+    "legalNote": "District boundary drawing and voter registration rules follow baseline electoral statutes until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L86",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L86",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated public broadcasting and media ownership law",
+    "legalNote": "Public media funding and commercial ownership limits follow baseline communications law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L86",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L86",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated public broadcasting and media ownership law",
+    "legalNote": "Public media funding and commercial ownership limits follow baseline communications law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L86",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L86",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated public broadcasting and media ownership law",
+    "legalNote": "Public media funding and commercial ownership limits follow baseline communications law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L86",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L86",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "National broadcasting and media ownership caps are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L86",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L86",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "National broadcasting and media ownership caps are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L86",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L86",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "National broadcasting and media ownership caps are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L87",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L87",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated military service and conscription law",
+    "legalNote": "Voluntary enlistment, reserve service, and conscription authority follow baseline defense statutes until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L87",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L87",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated military service and conscription law",
+    "legalNote": "Voluntary enlistment, reserve service, and conscription authority follow baseline defense statutes until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L87",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L87",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated military service and conscription law",
+    "legalNote": "Voluntary enlistment, reserve service, and conscription authority follow baseline defense statutes until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L87",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L87",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Military service and conscription are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L87",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L87",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Military service and conscription are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L87",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L87",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Military service and conscription are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L88",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L88",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated arms export and defense procurement law",
+    "legalNote": "Weapons export licensing and defense acquisition rules follow baseline defense law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L88",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L88",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated arms export and defense procurement law",
+    "legalNote": "Weapons export licensing and defense acquisition rules follow baseline defense law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L88",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L88",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated arms export and defense procurement law",
+    "legalNote": "Weapons export licensing and defense acquisition rules follow baseline defense law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L88",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L88",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Arms exports and defense procurement are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L88",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L88",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Arms exports and defense procurement are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L88",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L88",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Arms exports and defense procurement are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L89",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L89",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated sanctions and export-control law",
+    "legalNote": "Trade embargoes and dual-use export controls follow baseline executive and treaty powers until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L89",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L89",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated sanctions and export-control law",
+    "legalNote": "Trade embargoes and dual-use export controls follow baseline executive and treaty powers until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L89",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L89",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated sanctions and export-control law",
+    "legalNote": "Trade embargoes and dual-use export controls follow baseline executive and treaty powers until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L89",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L89",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Sanctions and export-control authority are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L89",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L89",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Sanctions and export-control authority are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L89",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L89",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Sanctions and export-control authority are a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L90",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L90",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated prescription drug pricing and patent law",
+    "legalNote": "Medicine price controls, generic licensing, and pharma patents follow baseline health law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L90",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L90",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated prescription drug pricing and patent law",
+    "legalNote": "Medicine price controls, generic licensing, and pharma patents follow baseline health law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L90",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L90",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated prescription drug pricing and patent law",
+    "legalNote": "Medicine price controls, generic licensing, and pharma patents follow baseline health law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L90",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L90",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated prescription drug pricing and patent law",
+    "legalNote": "Medicine price controls, generic licensing, and pharma patents follow baseline health law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L90",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L90",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated prescription drug pricing and patent law",
+    "legalNote": "Medicine price controls, generic licensing, and pharma patents follow baseline health law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L90",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L90",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated prescription drug pricing and patent law",
+    "legalNote": "Medicine price controls, generic licensing, and pharma patents follow baseline health law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L91",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L91",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated school choice and voucher law",
+    "legalNote": "Public district funding, charter schools, and private tuition vouchers follow baseline education law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L91",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L91",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated school choice and voucher law",
+    "legalNote": "Public district funding, charter schools, and private tuition vouchers follow baseline education law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L91",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L91",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated school choice and voucher law",
+    "legalNote": "Public district funding, charter schools, and private tuition vouchers follow baseline education law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L91",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L91",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated school choice and voucher law",
+    "legalNote": "Public district funding, charter schools, and private tuition vouchers follow baseline education law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L91",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L91",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated school choice and voucher law",
+    "legalNote": "Public district funding, charter schools, and private tuition vouchers follow baseline education law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L91",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L91",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated school choice and voucher law",
+    "legalNote": "Public district funding, charter schools, and private tuition vouchers follow baseline education law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L92",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L92",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated controlled substances and vice licensing law",
+    "legalNote": "Substance scheduling, harm-reduction services, and vice excise licensing follow baseline law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L92",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L92",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated controlled substances and vice licensing law",
+    "legalNote": "Substance scheduling, harm-reduction services, and vice excise licensing follow baseline law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L92",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L92",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated controlled substances and vice licensing law",
+    "legalNote": "Substance scheduling, harm-reduction services, and vice excise licensing follow baseline law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L92",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L92",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated controlled substances and vice licensing law",
+    "legalNote": "Substance scheduling, harm-reduction services, and vice excise licensing follow baseline law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L92",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L92",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated controlled substances and vice licensing law",
+    "legalNote": "Substance scheduling, harm-reduction services, and vice excise licensing follow baseline law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L92",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L92",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated controlled substances and vice licensing law",
+    "legalNote": "Substance scheduling, harm-reduction services, and vice excise licensing follow baseline law until enacted.",
+    "sourceComponents": []
   }
 ]

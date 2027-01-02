@@ -594,6 +594,8 @@ async function processCorporationTurnWithProducts(
       collectiveAgreementEffects?.packageMoraleDeltaBySectorId,
     noStrikeProtectedSectorIds: collectiveAgreementEffects?.noStrikeProtectedSectorIds,
     industrialActionOutputFactorBySectorId,
+    lawLeversByCountry: lookups.lawLeversByCountry,
+    lawLeversByState: lookups.lawLeversByState,
   };
   mark("labourContext");
 
@@ -749,6 +751,7 @@ async function processCorporationTurnWithProducts(
           db,
           turn: turn ?? gameState?.currentTurn ?? 0,
           outletsByState,
+          lawLeversByCountry: lookups.lawLeversByCountry,
         })
       ),
     ]);
@@ -1250,5 +1253,7 @@ async function processCorporationTurnWithProducts(
     currencyIncomeFaceByCharacterId,
     // Market planning/ownership diagnostics join clearing invariant warnings.
     turnWarnings,
+    lawLeversByCountry: lookups.lawLeversByCountry,
+    lawLeversByState: lookups.lawLeversByState,
   };
 }

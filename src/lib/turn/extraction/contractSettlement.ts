@@ -42,6 +42,13 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
+import type { LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
+import { resolveExtractionRoyaltyMult } from "@/lib/turn/corporation/lawLeverLookups";
+
+export interface ExtractionContractSettlementOptions {
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>;
+  lawLeversByState?: ReadonlyMap<string, Partial<LawLevers>>;
+}
 
 export interface ContractSettlementResult {
   contractsSettled: number;
@@ -68,12 +75,16 @@ export function royaltyDueAnchor(
   royaltyRatePerTurn: number,
   share: number,
   stateCapacityUnits: number,
-  priceAnchor: number
+  priceAnchor: number,
+  royaltyMult = 1
 ): number {
   if (royaltyRatePerTurn <= 0 || share <= 0 || stateCapacityUnits <= 0 || priceAnchor <= 0) {
     return 0;
   }
-  return royaltyRatePerTurn * share * stateCapacityUnits * priceAnchor;
+  const base = royaltyRatePerTurn * share * stateCapacityUnits * priceAnchor;
+  if (royaltyMult === 1) return base;
+  const mult = Number.isFinite(royaltyMult) ? Math.max(0.5, Math.min(1.8, royaltyMult)) : 1;
+  return base * mult;
 }
 
 function stableRoyaltyLogId(key: string): ObjectId {
@@ -238,7 +249,8 @@ export async function settleExtractionContracts(
   db: Db,
   turn: number,
   now: Date,
-  treasuryCashLedgerEnabled = false
+  treasuryCashLedgerEnabled = false,
+  options?: ExtractionContractSettlementOptions
 ): Promise<ContractSettlementResult> {
   const result: ContractSettlementResult = {
     contractsSettled: 0,
@@ -433,8 +445,17 @@ export async function settleExtractionContracts(
       priceDoc?.basePrice ??
       COMMODITY_BASE_PRICES[contract.resource as ExtractableResource] ??
       0;
+    const royaltyMult =
+      options?.lawLeversByCountry || options?.lawLeversByState
+        ? resolveExtractionRoyaltyMult(
+            options.lawLeversByCountry?.get(contract.countryId),
+            options.lawLeversByState?.get(contract.stateId)
+          )
+        : 1;
     const dueAnchor =
-      rate <= 0 ? 0 : royaltyDueAnchor(rate, contract.share, stateCapUnits, priceAnchor);
+      rate <= 0
+        ? 0
+        : royaltyDueAnchor(rate, contract.share, stateCapUnits, priceAnchor, royaltyMult);
     const claimLegacyNational = !fundedNational && contract.grantedByLevel === "national";
     if (dueAnchor <= 0 && !claimLegacyNational) {
       if (fundedNational) {

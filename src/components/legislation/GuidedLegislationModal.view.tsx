@@ -43,6 +43,7 @@ import {
   GuidedConstitutionalReformEditor,
 } from "./GuidedConstitutionalReformEditor";
 import { GuidedStimulusChecksEditor, stimulusChecksLabel } from "./GuidedStimulusChecksEditor";
+import { GuidedFamilyPicker, GuidedStartingPicker } from "./GuidedFamilyPicker";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";
 
 export function renderGuidedLegislationModalView(
@@ -94,6 +95,7 @@ export function renderGuidedLegislationModalView(
     tradeMode,
     enabledCountryIds,
     family,
+    familySearch,
     hasActiveBill,
     isCustomBill,
     legacyTaxes,
@@ -116,6 +118,7 @@ export function renderGuidedLegislationModalView(
     setDomain,
     setDraft,
     setEmbargoRows,
+    setFamilySearch,
     setTariffRows,
     setTradeMode,
     setMetric,
@@ -249,94 +252,64 @@ export function renderGuidedLegislationModalView(
           {catalog || step === "starting" || step === "overview" ? (
             <>
               {step === "starting" ? (
-                <section className="space-y-5">
-                  <div>
-                    <h3 className="font-semibold">How do you want to find a law?</h3>
-                    <p className="mt-1 text-body text-muted">{t("startingHelp")}</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {(queue
-                      ? (["domain", "metric"] as const)
-                      : (["domain", "metric", "custom"] as const)
-                    ).map((value) => (
-                      <button
-                        key={value}
-                        type="button"
-                        disabled={value !== "custom" && !catalog}
-                        onClick={() => {
-                          setPath(value);
-                          setDomain("");
-                          setMetric("");
-                          if (value === "custom") {
-                            setDraft([]);
-                            clearSelection();
-                            setStep("overview");
-                          }
-                        }}
-                        className={`rounded-lg border px-4 py-2 text-body ${path === value ? "border-primary bg-primary/15 text-primary" : "border-card-border"}`}
-                      >
-                        {t(
-                          value === "custom"
-                            ? "customBill"
-                            : value === "domain"
-                              ? "byDomain"
-                              : "byMetric"
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                  {path === "domain" ? (
-                    <label className="block max-w-xl text-body text-muted">
-                      Policy domain
-                      <select
-                        value={domain}
-                        disabled={!catalog}
-                        onChange={(event) => {
-                          const value = event.target.value;
-                          setDomain(value);
-                          if (!value) return;
-                          clearSelection();
-                          setStep("family");
-                        }}
-                        className="mt-2 w-full rounded-lg border border-card-border bg-background px-3 py-2.5 text-body text-foreground"
-                      >
-                        <option value="">Select a policy domain</option>
-                        {domains.map((value) => (
-                          <option key={value} value={value}>
-                            {value}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : (
-                    <label className="block max-w-xl text-body text-muted">
-                      Metric to affect
-                      <select
-                        value={metric}
-                        disabled={!catalog}
-                        onChange={(event) => {
-                          const value = event.target.value;
-                          setMetric(value);
-                          if (!value) return;
-                          clearSelection();
-                          setStep("family");
-                        }}
-                        className="mt-2 w-full rounded-lg border border-card-border bg-background px-3 py-2.5 text-body text-foreground"
-                      >
-                        <option value="">Select a metric</option>
-                        {metrics.map((candidate) => (
-                          <option
-                            key={candidate.id}
-                            value={candidate.id}
-                            title={candidate.description}
-                          >
-                            {candidate.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </section>
+                <GuidedStartingPicker
+                  path={path}
+                  domain={domain}
+                  metric={metric}
+                  domains={domains}
+                  metrics={metrics}
+                  allFamilies={catalog?.families ?? []}
+                  catalogLoaded={Boolean(catalog)}
+                  familySearch={familySearch}
+                  setFamilySearch={setFamilySearch}
+                  hasQueue={Boolean(queue)}
+                  labels={{
+                    startingHelp: t("startingHelp"),
+                    byDomain: t("byDomain"),
+                    byMetric: t("byMetric"),
+                    customBill: t("customBill"),
+                  }}
+                  onSelectPath={(value) => {
+                    setPath(value);
+                    setDomain("");
+                    setMetric("");
+                    setFamilySearch("");
+                    if (value === "custom") {
+                      setDraft([]);
+                      clearSelection();
+                      setStep("overview");
+                    }
+                  }}
+                  onSelectDomain={(value) => {
+                    setDomain(value);
+                    if (!value) return;
+                    setFamilySearch("");
+                    clearSelection();
+                    setStep("family");
+                  }}
+                  onSelectMetric={(value) => {
+                    setMetric(value);
+                    if (!value) return;
+                    setFamilySearch("");
+                    clearSelection();
+                    setStep("family");
+                  }}
+                  onBrowseAll={() => {
+                    setPath("domain");
+                    setDomain("");
+                    setMetric("");
+                    clearSelection();
+                    setStep("family");
+                  }}
+                  onQuickSelectFamily={(familyId) => {
+                    setPath("domain");
+                    setDomain("");
+                    setMetric("");
+                    clearSelection();
+                    setSelectedFamilyId(familyId);
+                    setStep("level");
+                  }}
+                />
               ) : null}
 
               {step === "family" ? (
@@ -533,28 +506,31 @@ export function renderGuidedLegislationModalView(
                       ))}
                     </div>
                   ) : (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {matchingFamilies.map((candidate) => (
-                        <button
-                          key={candidate.familyId}
-                          type="button"
-                          onClick={() => {
-                            clearSelection();
-                            setSelectedFamilyId(candidate.familyId);
-                            setStep("level");
-                          }}
-                          className="rounded-xl border border-card-border bg-background/40 p-4 text-left hover:border-primary"
-                        >
-                          <span className="text-body-sm font-semibold text-primary">
-                            {candidate.domain}
-                          </span>
-                          <span className="mt-1 block font-medium">{candidate.title}</span>
-                          <span className="mt-2 block text-body-sm text-muted">
-                            Current law: {candidate.currentLaw}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
+                    <GuidedFamilyPicker
+                      path={path}
+                      domain={domain}
+                      domains={domains}
+                      allFamilies={catalog?.families ?? []}
+                      matchingFamilies={matchingFamilies}
+                      familySearch={familySearch}
+                      setFamilySearch={setFamilySearch}
+                      metricLabel={metric ? metricName(metric) : undefined}
+                      onSelectDomain={(nextDomain) => {
+                        clearSelection();
+                        setDomain(nextDomain);
+                      }}
+                      onBrowseAllDomains={() => {
+                        clearSelection();
+                        setPath("domain");
+                        setMetric("");
+                        setDomain("");
+                      }}
+                      onSelectFamily={(familyId) => {
+                        clearSelection();
+                        setSelectedFamilyId(familyId);
+                        setStep("level");
+                      }}
+                    />
                   )}
                   <button
                     type="button"
@@ -563,6 +539,7 @@ export function renderGuidedLegislationModalView(
                         setStep("overview");
                       } else {
                         setDomain("");
+                        setFamilySearch("");
                         setStep("starting");
                       }
                     }}

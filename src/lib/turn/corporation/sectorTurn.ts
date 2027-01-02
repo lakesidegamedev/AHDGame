@@ -224,7 +224,7 @@ function prepareProcessSector(
     ? growthPolicy
     : corporateGrowthWithPayables(growthPolicy, corp, sectorRevenueAnchor, plantsEnabled);
   const sectorCountryId = sector.countryId ?? corp.countryId;
-  const automation = turnCache.automationFor(sectorCountryId);
+  const automation = turnCache.automationFor(sectorCountryId, sector.stateId);
   // Partition worlds: the WIDE balance leg this sector reads (margin
   // modifiers, throughput coupling) is its country's REACHABLE book - the
   // same book clearing fills it from - so a sector behind an embargo wall is

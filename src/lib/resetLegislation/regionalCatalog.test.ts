@@ -5,8 +5,8 @@ import { lawChoiceEligibility } from "./rules/eligibility";
 
 describe("1991 regional service options", () => {
   it("authors five distinct local mechanisms per country without a Cabinet wallet", () => {
-    expect(regionalLawLevels.filter((row) => row.country !== "CA")).toHaveLength(1660);
-    expect(regionalLawLevels.filter((row) => row.country === "CA")).toHaveLength(275);
+    expect(regionalLawLevels.filter((row) => row.country !== "CA")).toHaveLength(2080);
+    expect(regionalLawLevels.filter((row) => row.country === "CA")).toHaveLength(345);
     for (const country of ["US", "UK", "JP", "IE", "SCO", "WAL", "CA"] as const) {
       const rows = regionalLawLevels.filter(
         (row) => row.country === country && row.familyId === "L19"
@@ -35,7 +35,7 @@ describe("1991 regional service options", () => {
   });
 
   it("authors exactly five local routes for every country-eligible regional family", () => {
-    expect(new Set(regionalLawLevels.map((row) => row.familyId)).size).toBe(57);
+    expect(new Set(regionalLawLevels.map((row) => row.familyId)).size).toBe(71);
     for (const family of resetLawFamilies) {
       for (const country of ["US", "UK", "JP", "IE", "SCO", "WAL", "CA"] as const) {
         const rows = regionalLawLevels.filter(

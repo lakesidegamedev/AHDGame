@@ -11,7 +11,7 @@ export type StateBudgetCategory =
   | "environmentAndEnergy"
   | "other";
 
-const EDUCATION_FAMILIES: ReadonlySet<string> = new Set(["L10", "L11", "L12", "L13", "L14"]);
+const EDUCATION_FAMILIES: ReadonlySet<string> = new Set(["L10", "L11", "L12", "L13", "L14", "L91"]);
 const HEALTHCARE_FAMILIES: ReadonlySet<string> = new Set([
   "L16",
   "L17",
@@ -20,6 +20,7 @@ const HEALTHCARE_FAMILIES: ReadonlySet<string> = new Set([
   "L20",
   "L21",
   "L51",
+  "L90",
 ]);
 const TRANSPORTATION_FAMILIES: ReadonlySet<string> = new Set(["L25", "L26"]);
 const PUBLIC_SAFETY_FAMILIES: ReadonlySet<string> = new Set([
@@ -32,6 +33,7 @@ const PUBLIC_SAFETY_FAMILIES: ReadonlySet<string> = new Set([
   "L50",
   "L55",
   "L60",
+  "L92",
 ]);
 const WELFARE_AND_HOUSING_FAMILIES: ReadonlySet<string> = new Set([
   "L01",
@@ -41,6 +43,8 @@ const WELFARE_AND_HOUSING_FAMILIES: ReadonlySet<string> = new Set([
   "L37",
   "L38",
   "L64",
+  "L77",
+  "L80",
 ]);
 const PENSIONS_AND_BENEFITS_FAMILIES: ReadonlySet<string> = new Set(["L02", "L67"]);
 const ENVIRONMENT_AND_ENERGY_FAMILIES: ReadonlySet<string> = new Set([
@@ -51,6 +55,8 @@ const ENVIRONMENT_AND_ENERGY_FAMILIES: ReadonlySet<string> = new Set([
   "L32",
   "L33",
   "L63",
+  "L75",
+  "L76",
 ]);
 
 /** Resolve the real state budget spending category for a v2 law family. */

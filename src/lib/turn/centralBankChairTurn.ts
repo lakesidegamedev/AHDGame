@@ -64,6 +64,7 @@ import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import { nppAutonomyLevelAtLeast } from "@/lib/nppAutonomy/featureFlag";
 import { NPP_ENGINE_6_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import { FX_LOOKBACK_TURNS } from "@/lib/nppAutonomy/v6/rules/fxRateResponse";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 
 /** Target GDP growth — deviations drive infamy */
 const TARGET_GROWTH = 2.0;
@@ -276,6 +277,7 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
                   "economicFactors.expectedInflation": 1,
                   "economicFactors.offTargetInflationStreak": 1,
                   gdp: 1,
+                  lawLevers: 1,
                 },
                 batchSize: 500,
               }
@@ -572,6 +574,7 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
             ),
           }
         : undefined;
+    const cbInflationWeightMult = lawLever(budget?.lawLevers, "cbInflationWeightMult");
     const isStanceCorrect = sharedPolicyInputsMissing
       ? false
       : stanceIsCorrect(
@@ -581,7 +584,8 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
           neutralRate,
           gdpGrowth,
           bank.chairMode === "npp" ? bank.chairAlignment : undefined,
-          chairActivity
+          chairActivity,
+          cbInflationWeightMult
         );
     const rawDelta = sharedPolicyInputsMissing
       ? 0
@@ -666,6 +670,7 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
         allowAutonomousUnseated: isAutonomousUnseated,
         enforceFomcRateBudget:
           !fomcEnabled && FOMC_COMMITTEE_COUNTRY_IDS.has(bank._id) && !!bank.fomcBoard?.length,
+        cbInflationWeightMult,
         bankUpdates: rateUpdates,
         exchangeRateUpdates,
       };

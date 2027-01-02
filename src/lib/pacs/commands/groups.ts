@@ -23,7 +23,13 @@ import {
   getNewCharacterTransferBarrier,
   NEW_CHARACTER_TRANSFER_BARRIER_TURNS,
 } from "@/lib/character/rules/newCharacterTransferBarrier";
-import { campaignFundsField, findPoliticalGroup, isPoliticalGroupHead } from "../access";
+import {
+  campaignFundsField,
+  findPoliticalGroup,
+  isPoliticalGroupHead,
+  loadCountryLawLevers,
+} from "../access";
+import type { LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import { loadCountryPacContributionLaw } from "../contributionLaws";
 import { makePoliticalLedgerEntry } from "../ledger";
 import { loadPacPriceContext, pacLocalPerAnchor } from "../pricing";
@@ -77,11 +83,14 @@ export async function createPoliticalGroup(
   input: CreatePoliticalGroupInput
 ): Promise<{ group: PoliticalGroup; duplicate: boolean }> {
   const now = new Date();
-  const time = await getGameTime();
   const countryId = character.countryId ?? "US";
-  const rules = pacRulesForCountry(countryId);
+  const [time, pricing, countryLawLevers] = await Promise.all([
+    getGameTime(),
+    loadPacPriceContext(db),
+    loadCountryLawLevers(db, countryId),
+  ]);
+  const rules = pacRulesForCountry(countryId, countryLawLevers);
   if (!rules.enabled) throw forbidden("Political groups are not enabled in this country.");
-  const pricing = await loadPacPriceContext(db);
   const localPerAnchor = pacLocalPerAnchor(pricing, countryId);
   const costLocal = anchorToLocalAmount(rules.charterCostAnchor, localPerAnchor);
   const costActions = rules.charterActionCost;
@@ -241,14 +250,15 @@ async function reconcileNonSponsoredHead(
   if (isSponsoredGroup(group.kind)) {
     return { headChanged: false, winnerCharacterId: null };
   }
-  const rules = pacRulesForCountry(group.countryId);
-  const [contributions, votes, members] = await Promise.all([
+  const [contributions, votes, members, countryLawLevers] = await Promise.all([
     politicalGroupContributionsCollection(db).find({ groupId: group._id }).toArray(),
     politicalGroupHeadVotesCollection(db).find({ groupId: group._id }).toArray(),
     politicalGroupMembershipsCollection(db)
       .find({ groupId: group._id }, { projection: { characterId: 1 } })
       .toArray(),
+    loadCountryLawLevers(db, group.countryId),
   ]);
+  const rules = pacRulesForCountry(group.countryId, countryLawLevers);
   const contributionWeights: ContributionWeight[] = contributions.map((entry) => ({
     contributorKind: entry.contributorKind,
     contributorId: entry.contributorId.toString(),
@@ -343,11 +353,14 @@ export async function contributeToPoliticalGroup(
   input: ContributeInput
 ): Promise<{ group: PoliticalGroup; duplicate: boolean; amount: number }> {
   const now = new Date();
-  const time = await getGameTime();
-  const group = await findPoliticalGroup(db, groupId);
-  const rules = pacRulesForCountry(group.countryId);
+  const [time, group] = await Promise.all([getGameTime(), findPoliticalGroup(db, groupId)]);
+  const [contributionLaw, pricing, countryLawLevers] = await Promise.all([
+    loadCountryPacContributionLaw(db, group.countryId),
+    loadPacPriceContext(db),
+    loadCountryLawLevers(db, group.countryId),
+  ]);
+  const rules = pacRulesForCountry(group.countryId, countryLawLevers);
   if (!rules.enabled) throw forbidden("Political groups are not enabled in this country.");
-  const contributionLaw = await loadCountryPacContributionLaw(db, group.countryId);
   const fundingSource = input.fundingSource ?? "campaign";
   if (input.contributor === "character") {
     if (fundingSource === "personal" && !contributionLaw.allowPersonalPacContributions) {
@@ -365,7 +378,6 @@ export async function contributeToPoliticalGroup(
       "Corporate contributions to political groups are prohibited under current national law."
     );
   }
-  const pricing = await loadPacPriceContext(db);
   const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
   const minLocal = anchorToLocalAmount(contributionLaw.minContributionAnchor, localPerAnchor);
   const maxLocal = anchorToLocalAmount(contributionLaw.maxContributionAnchor, localPerAnchor);
@@ -708,9 +720,10 @@ export function contributionWeightsForGroup(
 
 export function previewDisbursement(
   group: PoliticalGroup,
-  contributions: readonly ContributionWeight[]
+  contributions: readonly ContributionWeight[],
+  lawLevers?: Partial<LawLevers> | null
 ): { pool: number; payouts: ReturnType<typeof distributeProRata> } {
-  const rules = pacRulesForCountry(group.countryId);
+  const rules = pacRulesForCountry(group.countryId, lawLevers);
   const eligible = eligiblePlayerContributions(contributions).map((entry) => ({
     id: entry.contributorId,
     weight: entry.totalContributed,

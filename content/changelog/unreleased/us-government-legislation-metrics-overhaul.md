@@ -3,10 +3,10 @@ date: 2027-01-02
 title: US government, legislation, taxes, metrics, and unified economy UI overhaul
 summary: >-
   Decouples and enables the national tax suite with new federal and state
-  revenue and expense streams, adds ten balanced federal and state law families,
-  wires federal and state minimum wages and metrics directly into the real
-  economy, and unifies Economy, Metrics, Budget, and Laws screens in plain
-  English.
+  revenue and expense streams, adds 35 balanced federal and state law families
+  wired to live gameplay levers, connects minimum wages and metrics to the real
+  economy, and unifies Economy, Metrics, Budget, and Laws screens with live bill
+  search.
 tags: [legislation, taxes, budget, metrics, economy, ui]
 badges: [major]
 areas: [fullstack, engine]
@@ -35,7 +35,7 @@ areas: [fullstack, engine]
   levies reconcile inside total revenue, and household tax collection avoids
   double-charging corporate taxes and tariffs.
 
-## Balanced legislation and ten new law families
+## Balanced legislation and 35 new law families
 
 - **Genuine trade-offs across the political spectrum.** Law families now model
   two-sided trade-offs instead of rewarding only high-spending options.
@@ -45,12 +45,17 @@ areas: [fullstack, engine]
   and lower sovereign borrowing spreads, while progressive and pro-worker laws
   deliver higher worker pay, stronger consumer demand, broader coverage, lower
   inequality, cleaner energy, and rehabilitation.
-- **Ten new federal and state law families.** Legislators now have dedicated
-  laws for Labor Relations and Right-to-Work, Permitting and Regulatory
-  Streamlining, Civil Liability and Tort Reform, Small Business and
-  Occupational Licensing, AI and Data Governance, Domestic Energy Production,
-  Housing Zoning and Rent Policy, Corporate Governance, Industrial Policy, and
-  Public Pension Sustainability.
+- **35 new federal and state law families (`L58` to `L92`) wired to live engines.**
+  Legislators now have dedicated laws across labor relations and workweeks,
+  paid family leave, workplace safety and gig rules, automation transition,
+  permitting and zoning, civil liability, occupational licensing, AI and data
+  governance, bank capital, deposit insurance and usury caps, central bank
+  mandates, bankruptcy restructuring, hostile takeovers and M&A, foreign
+  ownership screening, state enterprise governance, mining royalties, strategic
+  mineral reserves, farm supports, raw-material export controls, PAC caps and
+  lobbying limits, redistricting and voter registration, public broadcasting,
+  conscription, arms exports, sanctions authority, prescription drug pricing,
+  school vouchers, and controlled-substance excise licensing.
 - **Working US state laws.** State legislatures can now genuinely cut existing
   state program spending, set state minimum wages and right-to-work rules, pass
   state redistricting laws, and see non-tax state laws update state budgets
@@ -78,7 +83,7 @@ areas: [fullstack, engine]
   share the calm theme-token palette, tabular figures, reconciled total rows,
   and "Why this moved" driver breakdowns established across Corporations,
   Commodities, and Banking.
-- **No more internal jargon.** All 58 metric descriptions, policy pressure
-  summaries, budget breakdowns, and bill proposal trade-offs have been
-  rewritten in concise plain English showing what each measure and law actually
-  does in the world.
+- **Plain-English copy and searchable bill picker.** All 58 metric descriptions,
+  policy pressure summaries, budget breakdowns, and bill proposal trade-offs
+  have been rewritten in concise plain English, and the bill picker now supports
+  instant keyword search and inline domain switching across all 92 law families.

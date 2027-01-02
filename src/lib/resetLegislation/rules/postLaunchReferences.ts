@@ -91,6 +91,131 @@ const POST_LAUNCH_TEXT: Readonly<Record<string, { currentLaw: string; legalNote:
     legalNote:
       "Public retirement benefit funding and solvency standards follow baseline statutory formulas until reformed.",
   },
+  L68: {
+    currentLaw: "No dedicated bank capital and supervision law",
+    legalNote:
+      "Bank capital ratios, stress tests, and prudential oversight follow baseline regulatory rules until enacted.",
+  },
+  L69: {
+    currentLaw: "No dedicated deposit insurance and lending cap law",
+    legalNote:
+      "Insured deposit ceilings and consumer interest-rate rules follow baseline banking law until enacted.",
+  },
+  L70: {
+    currentLaw: "No dedicated central bank mandate law",
+    legalNote:
+      "Central bank inflation targeting and treasury coordination follow baseline statutory charters until reformed.",
+  },
+  L71: {
+    currentLaw: "No dedicated bankruptcy and debt restructuring law",
+    legalNote:
+      "Insolvency grace periods, discharge standards, and creditor recovery follow baseline court rules until enacted.",
+  },
+  L72: {
+    currentLaw: "No dedicated takeover and buyback law",
+    legalNote:
+      "Corporate merger review, hostile buyout rules, and share buybacks follow general commercial law until enacted.",
+  },
+  L73: {
+    currentLaw: "No dedicated foreign ownership and capital control law",
+    legalNote:
+      "Inbound foreign equity screening and cross-border capital flows follow baseline trade law until enacted.",
+  },
+  L74: {
+    currentLaw: "No dedicated state enterprise and privatization law",
+    legalNote:
+      "Public utility ownership, commercial boards, and privatization follow existing charters until reformed.",
+  },
+  L75: {
+    currentLaw: "No dedicated mining and resource royalty law",
+    legalNote:
+      "Mineral and fuel royalties and prospecting permits follow baseline resource statutes until enacted.",
+  },
+  L76: {
+    currentLaw: "No dedicated strategic mineral and energy reserve law",
+    legalNote:
+      "Emergency fuel stockpiles and critical-mineral recycling follow baseline contingency rules until enacted.",
+  },
+  L77: {
+    currentLaw: "No dedicated agriculture and farm price law",
+    legalNote:
+      "Farm price supports, crop insurance, and agricultural market rules follow baseline statutes until enacted.",
+  },
+  L78: {
+    currentLaw: "No dedicated raw-material export and refining law",
+    legalNote:
+      "Unprocessed mineral exports and domestic refining incentives follow general trade rules until enacted.",
+  },
+  L79: {
+    currentLaw: "No dedicated workweek and overtime law",
+    legalNote:
+      "Standard weekly hours, overtime rates, and shift-notice rules follow baseline labor law until enacted.",
+  },
+  L80: {
+    currentLaw: "No dedicated paid family and medical leave law",
+    legalNote:
+      "Parental and medical leave benefits follow baseline employment standards until a dedicated law is enacted.",
+  },
+  L81: {
+    currentLaw: "No dedicated workplace safety and gig-worker law",
+    legalNote:
+      "Occupational hazard enforcement and contractor classification follow baseline labor rules until enacted.",
+  },
+  L82: {
+    currentLaw: "No dedicated automation and worker transition law",
+    legalNote:
+      "Robotics deployment, crew retention, and worker retraining follow general employment law until enacted.",
+  },
+  L83: {
+    currentLaw: "No dedicated campaign finance and PAC limit law",
+    legalNote:
+      "Campaign contribution caps, PAC spending, and public matching follow baseline election law until enacted.",
+  },
+  L84: {
+    currentLaw: "No dedicated lobbying and revolving-door law",
+    legalNote:
+      "Lobbyist disclosures, gift bans, and cooling-off periods follow baseline ethics rules until enacted.",
+  },
+  L85: {
+    currentLaw: "No dedicated redistricting and voting rules law",
+    legalNote:
+      "District boundary drawing and voter registration rules follow baseline electoral statutes until reformed.",
+  },
+  L86: {
+    currentLaw: "No dedicated public broadcasting and media ownership law",
+    legalNote:
+      "Public media funding and commercial ownership limits follow baseline communications law until enacted.",
+  },
+  L87: {
+    currentLaw: "No dedicated military service and conscription law",
+    legalNote:
+      "Voluntary enlistment, reserve service, and conscription authority follow baseline defense statutes until reformed.",
+  },
+  L88: {
+    currentLaw: "No dedicated arms export and defense procurement law",
+    legalNote:
+      "Weapons export licensing and defense acquisition rules follow baseline defense law until enacted.",
+  },
+  L89: {
+    currentLaw: "No dedicated sanctions and export-control law",
+    legalNote:
+      "Trade embargoes and dual-use export controls follow baseline executive and treaty powers until enacted.",
+  },
+  L90: {
+    currentLaw: "No dedicated prescription drug pricing and patent law",
+    legalNote:
+      "Medicine price controls, generic licensing, and pharma patents follow baseline health law until enacted.",
+  },
+  L91: {
+    currentLaw: "No dedicated school choice and voucher law",
+    legalNote:
+      "Public district funding, charter schools, and private tuition vouchers follow baseline education law until enacted.",
+  },
+  L92: {
+    currentLaw: "No dedicated controlled substances and vice licensing law",
+    legalNote:
+      "Substance scheduling, harm-reduction services, and vice excise licensing follow baseline law until enacted.",
+  },
 };
 
 export const POST_LAUNCH_FAMILY_IDS: ReadonlySet<string> = new Set(Object.keys(POST_LAUNCH_TEXT));

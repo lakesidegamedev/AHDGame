@@ -25,6 +25,27 @@ export interface CorridorBounds {
   maxOffset: number;
 }
 
+/** Shift the upper lending-rate corridor bound by a legislated usury-cap offset (pp). */
+export function applyLendingCapOffset(
+  corridor: CorridorBounds,
+  lendingCapOffsetPp = 0
+): CorridorBounds {
+  const offset =
+    typeof lendingCapOffsetPp === "number" && Number.isFinite(lendingCapOffsetPp)
+      ? lendingCapOffsetPp
+      : 0;
+  if (offset === 0) return corridor;
+  const minBound = corridor.minOffset + 1;
+  const shifted = Math.max(
+    minBound,
+    Math.min(REG_Q_LENDING_MAX_BOUND, corridor.maxOffset + offset)
+  );
+  return {
+    minOffset: corridor.minOffset,
+    maxOffset: Math.round(shifted * 100) / 100,
+  };
+}
+
 export function resolveDiscountWindowSpreadPp(override: number | null | undefined): number {
   if (typeof override !== "number" || !Number.isFinite(override)) {
     return DISCOUNT_WINDOW_SPREAD_PP;

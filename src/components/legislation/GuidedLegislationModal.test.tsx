@@ -1,5 +1,5 @@
 /** @vitest-environment happy-dom */
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../../../messages/en/layout.json";
@@ -1157,15 +1157,134 @@ describe("GuidedLegislationModal", () => {
     fireEvent.click(screen.getByText("Minimum wage").closest("button")!);
 
     // L04 has primary (wageFloor) + secondary (workerDemandBoost, regulatoryCostPp) levers.
-    expect(screen.getAllByText(/Direct economic & policy effects/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Wage floor at 65% of median pay/)).toBeTruthy();
-    expect(screen.getByText(/Boosts working-household goods spending/)).toBeTruthy();
-    expect(screen.getByText(/Business operating margins tighten by -0\.6/)).toBeTruthy();
+    expect(screen.getAllByText(/Direct effects/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Wage floor: 65% of median pay/)).toBeTruthy();
+    expect(screen.getByText(/Household goods demand: \+1\.9%/)).toBeTruthy();
+    expect(screen.getByText(/Business margins: -0\.6pp \(compliance\)/)).toBeTruthy();
 
     fireEvent.click(screen.getByText("Living wage floor").closest("button")!);
     expect(screen.getByText("Estimated impact")).toBeTruthy();
-    expect(screen.getByText(/Wage floor at 65% of median pay/)).toBeTruthy();
-    expect(screen.getByText(/Boosts working-household goods spending/)).toBeTruthy();
-    expect(screen.getByText(/Business operating margins tighten by -0\.6/)).toBeTruthy();
+    expect(screen.getByText(/Wage floor: 65% of median pay/)).toBeTruthy();
+    expect(screen.getByText(/Household goods demand: \+1\.9%/)).toBeTruthy();
+    expect(screen.getByText(/Business margins: -0\.6pp \(compliance\)/)).toBeTruthy();
+  });
+
+  it("filters law families live by keyword and resets cleanly from the empty state", async () => {
+    stubCatalog();
+    renderModal();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Browse all laws" }));
+    expect(screen.getByTestId("law-search-count").textContent).toBe("2 laws");
+    expect(screen.getByText("Primary care access")).toBeTruthy();
+    expect(screen.getByText("School access")).toBeTruthy();
+
+    const searchInput = screen.getByPlaceholderText("Search laws...") as HTMLInputElement;
+    // Match by option title ("Community clinic expansion")
+    fireEvent.change(searchInput, { target: { value: "clinic" } });
+    expect(screen.getByTestId("law-search-count").textContent).toBe("1 of 2 laws");
+    expect(screen.getByText("Primary care access")).toBeTruthy();
+    expect(screen.getByText("Option: Community clinic expansion")).toBeTruthy();
+    expect(screen.queryByText("School access")).toBeNull();
+
+    // Match by familyId without rendering the raw ID in the card
+    fireEvent.change(searchInput, { target: { value: "L10" } });
+    expect(screen.getByTestId("law-search-count").textContent).toBe("1 of 2 laws");
+    expect(screen.getByText("School access")).toBeTruthy();
+    expect(screen.queryByText("Primary care access")).toBeNull();
+    expect(screen.queryByText(/L10/)).toBeNull();
+
+    // Inline Clear button resets the search bar
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(searchInput.value).toBe("");
+    expect(screen.getByTestId("law-search-count").textContent).toBe("2 laws");
+
+    // Empty state + Clear search button when nothing matches
+    fireEvent.change(searchInput, { target: { value: "nonexistent-law" } });
+    expect(screen.getByTestId("law-search-count").textContent).toBe("0 of 2 laws");
+    const emptyState = screen.getByTestId("law-search-empty");
+    expect(emptyState.textContent).toContain('No laws match "nonexistent-law".');
+    expect(document.body.textContent).not.toMatch(/[—–]/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(searchInput.value).toBe("");
+    expect(screen.getByText("Primary care access")).toBeTruthy();
+    expect(screen.getByText("School access")).toBeTruthy();
+  });
+
+  it("switches domains inline on the family step without clicking Back", async () => {
+    stubCatalog();
+    renderModal();
+
+    fireEvent.change(await screen.findByLabelText("Policy domain"), {
+      target: { value: "Health and care" },
+    });
+    const domainGroup = screen.getByRole("group", { name: "Policy domains" });
+    expect(screen.getByText("Primary care access")).toBeTruthy();
+    expect(screen.queryByText("School access")).toBeNull();
+    expect(
+      within(domainGroup)
+        .getByRole("button", { name: /Health and care/ })
+        .getAttribute("aria-pressed")
+    ).toBe("true");
+
+    // Switch directly to another policy domain without clicking Back
+    fireEvent.click(within(domainGroup).getByRole("button", { name: /Education and skills/ }));
+    expect(screen.getByText("School access")).toBeTruthy();
+    expect(screen.queryByText("Primary care access")).toBeNull();
+    expect(
+      within(domainGroup)
+        .getByRole("button", { name: /Education and skills/ })
+        .getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(
+      within(domainGroup)
+        .getByRole("button", { name: /Health and care/ })
+        .getAttribute("aria-pressed")
+    ).toBe("false");
+
+    // Search for a law in a different domain, then widen to All domains from empty state
+    fireEvent.change(screen.getByPlaceholderText("Search laws..."), {
+      target: { value: "Primary care" },
+    });
+    expect(screen.getByTestId("law-search-empty").textContent).toContain(
+      'No laws match "Primary care" in Education and skills.'
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Search all domains" }));
+    expect(
+      within(domainGroup)
+        .getByRole("button", { name: /All domains/ })
+        .getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(screen.getByText("Primary care access")).toBeTruthy();
+
+    // Clear search and verify All domains lists every policy family
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.getByTestId("law-search-count").textContent).toBe("2 laws");
+    expect(screen.getByText("Primary care access")).toBeTruthy();
+    expect(screen.getByText("School access")).toBeTruthy();
+
+    // Picking a law advances straight to the policy level step
+    fireEvent.click(screen.getByText("School access").closest("button")!);
+    expect(screen.getByRole("heading", { name: "School access" })).toBeTruthy();
+  });
+
+  it("supports quick-jump law search directly from the starting step", async () => {
+    stubCatalog();
+    renderModal();
+
+    expect(await screen.findByLabelText("Policy domain")).toBeTruthy();
+    const quickSearch = screen.getByPlaceholderText("Search laws...");
+    fireEvent.change(quickSearch, { target: { value: "Portable school" } });
+    expect(screen.getByTestId("law-search-count").textContent).toBe("1 of 2 laws");
+
+    fireEvent.click(screen.getByText("School access").closest("button")!);
+    expect(screen.getByRole("heading", { name: "School access" })).toBeTruthy();
+
+    // Going Back lands on the family step with the search intact
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect((screen.getByPlaceholderText("Search laws...") as HTMLInputElement).value).toBe(
+      "Portable school"
+    );
+    expect(screen.getByText("School access")).toBeTruthy();
   });
 });

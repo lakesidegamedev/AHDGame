@@ -67,9 +67,10 @@ import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 
 import type { FederalBudget } from "@/lib/db/types/federalBudget";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 
 export interface NppChairTurnInputs {
-  budget: Pick<FederalBudget, "economicFactors"> | undefined;
+  budget: Pick<FederalBudget, "economicFactors" | "lawLevers"> | undefined;
   nationalMetrics: Pick<StateMetrics, "economic"> | null | undefined;
   regions: Parameters<typeof nationalOutputGap>[0];
   exchangeRate:
@@ -85,6 +86,8 @@ export interface NppChairTurnInputs {
   /** True when an unseated background/non-committee bank is delegated to autonomous policy. */
   allowAutonomousUnseated?: boolean;
   enforceFomcRateBudget?: boolean;
+  /** Legislated central-bank mandate inflation weight multiplier (neutral 1). */
+  cbInflationWeightMult?: number;
   bankUpdates: UpdateOneModel<CentralBank>[];
   exchangeRateUpdates: UpdateOneModel<ExchangeRate>[];
 }
@@ -237,6 +240,8 @@ export async function processNppChairAutoRate(
     finiteOr(nationalMetrics?.economic?.gdpGrowth?.value, NPP_CHAIR_TARGET_GROWTH);
 
   let activityNote = `growth ${gdpGrowth.toFixed(1)}%`;
+  const cbInflationWeightMult =
+    inputs?.cbInflationWeightMult ?? lawLever(budget?.lawLevers, "cbInflationWeightMult");
   let taylorTarget: number;
   if (commonIndicators) {
     taylorTarget = computeNppChairRateTarget({
@@ -246,6 +251,7 @@ export async function processNppChairAutoRate(
       targetInflation,
       gdpGrowth,
       alignment: bank.chairAlignment,
+      cbInflationWeightMult,
     });
   } else {
     const regions =
@@ -268,6 +274,7 @@ export async function processNppChairAutoRate(
       targetInflation,
       activity: { outputGap, unemploymentRate },
       alignment: bank.chairAlignment,
+      cbInflationWeightMult,
     });
     activityNote = `${outputGap != null ? `output gap ${outputGap.toFixed(1)}%, ` : ""}${
       Number.isFinite(unemploymentRate)

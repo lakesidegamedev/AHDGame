@@ -46,6 +46,11 @@ import {
 } from "@/lib/labour/labourMarket";
 import { calculateWorkers } from "@/lib/constants/corporations";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
+import {
+  resolveGigPayrollMult,
+  resolvePayrollLeaveCostMult,
+  resolveWorkweekLevers,
+} from "./lawLeverLookups";
 import type { SectorTurnEnv } from "./sectorTurnTypes";
 
 export interface SectorLabourProductionEffects {
@@ -77,7 +82,7 @@ export function resolveSectorLabourProductionEffects(
   sector: Pick<
     CorporateSector,
     "_id" | "sectorType" | "strikeStartedAtTurn" | "labourStaffingFactor" | "wageLevel"
-  >,
+  > & { stateId?: string },
   stateLabourTightness?: number,
   stateDemandWageIndex?: number,
   sectorCountryId?: string,
@@ -104,11 +109,19 @@ export function resolveSectorLabourProductionEffects(
     typeof rawPackageProductivity === "number" && Number.isFinite(rawPackageProductivity)
       ? Math.max(0.5, Math.min(1.5, rawPackageProductivity))
       : 1;
+  const workweekProductivityFactor =
+    labour.lawLeversByCountry || labour.lawLeversByState
+      ? resolveWorkweekLevers(
+          sectorCountryId ? labour.lawLeversByCountry?.get(sectorCountryId) : undefined,
+          sector.stateId ? labour.lawLeversByState?.get(sector.stateId) : undefined
+        ).productivityMult
+      : 1;
   const priorStaffing = sector.labourStaffingFactor;
   if (
     !strikeActive &&
     (rawIndustrialActionFactor === undefined || rawIndustrialActionFactor === 1) &&
     packageProductivityFactor === 1 &&
+    workweekProductivityFactor === 1 &&
     !(banned && labour.fullEnabled) &&
     (stateLabourTightness == null ||
       !Number.isFinite(stateLabourTightness) ||
@@ -156,6 +169,7 @@ export function resolveSectorLabourProductionEffects(
       strikeFactor *
       industrialActionFactor *
       packageProductivityFactor *
+      workweekProductivityFactor *
       staffingFactor *
       undergroundOutputFactor(undergroundStrength),
     strikeMarginModifier: strikeActive ? STRIKE_MARGIN_PENALTY_PP : 0,
@@ -451,12 +465,27 @@ export function resolveSectorPayroll(
           input.sectorId ?? sector._id.toHexString()
         ) ?? 1)
       : 1;
+  const countryLevers = labour.lawLeversByCountry?.get(sectorCountryId);
+  const stateLevers = labour.lawLeversByState?.get(sector.stateId);
+  const workweekLaborCostMult =
+    countryLevers || stateLevers
+      ? resolveWorkweekLevers(countryLevers, stateLevers).laborCostMult
+      : 1;
+  const payrollLeaveCostMult =
+    countryLevers || stateLevers ? resolvePayrollLeaveCostMult(countryLevers, stateLevers) : 1;
+  const gigPayrollMult =
+    countryLevers || stateLevers
+      ? resolveGigPayrollMult(sector.sectorType, countryLevers, stateLevers)
+      : 1;
   const wageMultiplier =
     wageLevel *
     floorMultiplier *
     techLaborCostMultiplier *
     employerWageCostMultiplier *
     packageLaborCostMultiplier *
+    workweekLaborCostMult *
+    payrollLeaveCostMult *
+    gigPayrollMult *
     (1 + unionPremiumPercent / 100);
 
   let wageAccumulator = wageIndexByState.get(sector.stateId);

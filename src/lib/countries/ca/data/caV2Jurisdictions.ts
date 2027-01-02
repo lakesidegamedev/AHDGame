@@ -66,12 +66,60 @@ export const CA_V2_NATIONAL_FAMILIES: readonly string[] = [
   "L65",
   "L66",
   "L67",
+  "L68",
+  "L69",
+  "L70",
+  "L71",
+  "L72",
+  "L73",
+  "L74",
+  "L75",
+  "L76",
+  "L77",
+  "L78",
+  "L79",
+  "L80",
+  "L81",
+  "L82",
+  "L83",
+  "L84",
+  "L85",
+  "L86",
+  "L87",
+  "L88",
+  "L89",
+  "L90",
+  "L91",
+  "L92",
 ];
 
 // Regional service choices cannot rewrite federal trade, border, firearms,
 // criminal reproductive-care prohibitions, immigration admission, capital
-// markets governance, or defence law.
+// markets governance, banking, monetary, national-reserve, media, or defence law.
 export const CA_V2_REGIONAL_FAMILIES = CA_V2_NATIONAL_FAMILIES.filter(
   (id) =>
-    !["L07", "L48", "L49", "L50", "L51", "L52", "L53", "L54", "L55", "L56", "L65"].includes(id)
+    ![
+      "L07",
+      "L48",
+      "L49",
+      "L50",
+      "L51",
+      "L52",
+      "L53",
+      "L54",
+      "L55",
+      "L56",
+      "L65",
+      "L68",
+      "L69",
+      "L70",
+      "L72",
+      "L73",
+      "L76",
+      "L78",
+      "L86",
+      "L87",
+      "L88",
+      "L89",
+    ].includes(id)
 );

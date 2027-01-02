@@ -110,21 +110,20 @@ export function runResetLawPortfolios240(): ResetLawPortfolioRun[] {
       });
       const accountDelta = bill.fundingAccountDeltas.reduce((sum, row) => sum + row.annualDelta, 0);
       for (const rollout of ["immediate", "staged"] as const) {
-        // The staged stress adopts roughly one fifth of the bundle at the
-        // start of each year. Final authority is identical to the immediate
-        // case, but five-year borrowing and arrears should differ.
+        // The staged stress adopts roughly one fifth of the bundle across
+        // domains at the start of each year. Final authority is identical to
+        // the immediate case, but five-year borrowing and arrears should differ.
         const treasury = runResetTreasury240(
           country,
           "unchanged",
           rollout === "immediate"
             ? bill.annualAllocationDelta
-            : (turn) =>
-                bill.transitions
-                  .slice(
-                    0,
-                    Math.ceil((bill.transitions.length * Math.min(5, Math.ceil(turn / 48))) / 5)
-                  )
-                  .reduce((sum, row) => sum + row.annualAllocationDelta, 0)
+            : (turn) => {
+                const activeStages = Math.min(5, Math.ceil(turn / 48));
+                return bill.transitions
+                  .filter((_, idx) => idx % 5 < activeStages)
+                  .reduce((sum, row) => sum + row.annualAllocationDelta, 0);
+              }
         );
         runs.push({
           country,

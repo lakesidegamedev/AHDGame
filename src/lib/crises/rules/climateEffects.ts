@@ -74,19 +74,28 @@ export const AGRICULTURE_METHOD_CLIMATE_PROTECTION: Readonly<Record<string, numb
   cellular_agriculture: 1,
 };
 
+/** Maximum share of climate farm yield loss buffered by positive farm support/crop insurance. */
+export const MAX_FARM_SUPPORT_YIELD_BUFFER = 0.25;
+const FARM_SUPPORT_FULL_BUFFER_PP = 3;
+
 /** Fraction of farm output lost (0 to 0.15) for a method in a region. */
 export function agricultureYieldLoss(
   pressure: number,
   exposure: Pick<ClimateExposure, "dry">,
-  strategyId: string | null = null
+  strategyId: string | null = null,
+  farmSupportMarginPp = 0
 ): number {
   const protection = strategyId ? (AGRICULTURE_METHOD_CLIMATE_PROTECTION[strategyId] ?? 0) : 0;
-  return (
+  const baseLoss =
     MAX_AGRICULTURE_YIELD_LOSS *
     clamp(exposure.dry, 0, 1) *
     pressureRamp(pressure, AGRICULTURE_LOSS_FULL_AT, 1) *
-    (1 - protection)
-  );
+    (1 - protection);
+  const supportPp = Number.isFinite(farmSupportMarginPp) ? farmSupportMarginPp : 0;
+  if (!(supportPp > 0) || !(baseLoss > 0)) return baseLoss;
+  const buffer =
+    MAX_FARM_SUPPORT_YIELD_BUFFER * clamp(supportPp / FARM_SUPPORT_FULL_BUFFER_PP, 0, 1);
+  return baseLoss * (1 - buffer);
 }
 
 /** Extra household energy demand in fully hot regions at pressure 0.5. */
@@ -164,7 +173,8 @@ export function internalClimatePushScore(
  */
 export function climateEffectEntries(
   pressure: number,
-  exposure: ClimateExposure
+  exposure: ClimateExposure,
+  farmSupportMarginPp = 0
 ): DisasterEffectEntry[] {
   const entries: DisasterEffectEntry[] = [];
   const entry = (
@@ -181,7 +191,7 @@ export function climateEffectEntries(
     physicality,
     persistent: true,
   });
-  const loss = agricultureYieldLoss(pressure, exposure);
+  const loss = agricultureYieldLoss(pressure, exposure, null, farmSupportMarginPp);
   if (loss > 0) {
     entries.push(entry(-loss * 100, "agriculture", null, "physical"));
     for (const [strategyId, protection] of Object.entries(AGRICULTURE_METHOD_CLIMATE_PROTECTION))

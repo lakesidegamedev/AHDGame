@@ -40,6 +40,7 @@ import {
   hasReinforcementWork,
   loadReinforcementStances,
 } from "./reinforcement";
+import { lawLever, type LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import { applyDefenseAppropriation } from "./defenseAppropriationTurn";
 import { settleAllDoctrineIncome } from "@/lib/db/collections/nationalDoctrine";
 import { applyDefenceDeliveries } from "./defenceDeliveryTurn";
@@ -303,6 +304,7 @@ export async function processMinisterialOrders(
               defenseAppropriation: 1,
               legislativeSupply: 1,
               treasuryBalance: 1,
+              lawLevers: 1,
             },
           }
         )
@@ -893,9 +895,20 @@ export async function processMinisterialOrders(
     // losses → rebuild - a formation mauled above starts rebuilding here, in place,
     // still under its own general. Deliberately covers EVERY country, not just those
     // with a defense seat - simulated nations must sustain their forces too.
+    const defenseLawLeversByCountry = new Map<string, Partial<LawLevers>>();
+    for (const [cid, budget] of defenseBudgetByCountry) {
+      if (budget.lawLevers) defenseLawLeversByCountry.set(cid, budget.lawLevers);
+    }
     const [tenureResult] = await Promise.all([
       generalTenureResult,
-      reinforceCountries(db, defenseCountryIds, populationByCountry, currentTurn, expectedWorldId),
+      reinforceCountries(
+        db,
+        defenseCountryIds,
+        populationByCountry,
+        currentTurn,
+        expectedWorldId,
+        defenseLawLeversByCountry
+      ),
     ]);
     if (tenureResult?.status === "rejected") throw tenureResult.reason;
 
@@ -1041,7 +1054,8 @@ async function reinforceCountries(
   countryIds: CountryId[],
   populationByCountry: Map<string, number>,
   turn: number,
-  expectedWorldId?: string
+  expectedWorldId?: string,
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>
 ): Promise<void> {
   const [units, pools, stances] = await Promise.all([
     militaryUnitsCollection(db)
@@ -1067,16 +1081,26 @@ async function reinforceCountries(
       const population = populationByCountry.get(countryId) ?? 0;
       const stance = stances.get(countryId);
       if (!stance) return;
-      return applyReinforcement(db, countryId, undefined, turn, {
-        population,
-        expectedWorldId,
-        hasEligibleWork: hasReinforcementWork(
+      const lawManpowerMult = lawLever(lawLeversByCountry?.get(countryId), "manpowerPoolMult");
+      return applyReinforcement(
+        db,
+        countryId,
+        undefined,
+        turn,
+        {
           population,
-          stance,
-          poolByCountry.get(countryId),
-          unitsByCountry.get(countryId) ?? []
-        ),
-      });
+          expectedWorldId,
+          hasEligibleWork: hasReinforcementWork(
+            population,
+            stance,
+            poolByCountry.get(countryId),
+            unitsByCountry.get(countryId) ?? [],
+            lawManpowerMult
+          ),
+          lawLeversByCountry,
+        },
+        lawLeversByCountry
+      );
     })
   );
 }

@@ -306,7 +306,13 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         // scopes every later build in it, and as the picker quotes.
         const [techEffects, lawCapexBuildCostMult] = await Promise.all([
           loadFoundingTechEffects(db, corporation, sectorType, quoteYear),
-          loadBuildCapexMultiplier(db, state.countryId as CountryId, stateId),
+          loadBuildCapexMultiplier(
+            db,
+            state.countryId as CountryId,
+            stateId,
+            undefined,
+            corporation.countryId !== state.countryId
+          ),
         ]);
         const baseExpansionCost =
           sectorEntryFeeAnchor(worldPreset, techEffects.expansionDiscount) * lawCapexBuildCostMult;

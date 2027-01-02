@@ -36,6 +36,7 @@ import { campaignFundsField } from "./access";
 import { makePoliticalLedgerEntry } from "./ledger";
 import { makePacContributionTx } from "./financialTx";
 import { anchorToLocalAmount, pacRulesForCountry } from "./rules/config";
+import type { LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import { PAC_CONTRIBUTION_CYCLE_TURNS, resolvePacContributionLaw } from "./rules/contributionLaws";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import {
@@ -105,11 +106,12 @@ function relationshipKey(groupId: ObjectId, kind: "character" | "npp", id: Objec
 export async function processPoliticalGroupsTurn(
   db: Db,
   currentTurn: number,
-  now: Date
+  now: Date,
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>
 ): Promise<PoliticalGroupsTurnResult> {
   try {
     return await withTurnValueSettlement(db, "political-groups", currentTurn, (tx) =>
-      settlePoliticalGroupsTurn(tx, currentTurn, now)
+      settlePoliticalGroupsTurn(tx, currentTurn, now, lawLeversByCountry)
     );
   } catch (error) {
     throw new TurnMustStopError("politicalGroupsTurn", error);
@@ -119,7 +121,8 @@ export async function processPoliticalGroupsTurn(
 async function settlePoliticalGroupsTurn(
   db: Db,
   currentTurn: number,
-  now: Date
+  now: Date,
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>
 ): Promise<PoliticalGroupsTurnResult> {
   const stateRead = getGameStateCore(db);
   const syncRead = syncCountryPoliticalGroups(db, "US", now, { includeSponsored: false });
@@ -579,7 +582,10 @@ async function settlePoliticalGroupsTurn(
     if (!groupState || !corp) continue;
     const contributionLaw = resolvePacContributionLaw(groupState.group.countryId, pacLawsByCountry);
     if (!contributionLaw.allowCorporatePacContributions) continue;
-    const rules = pacRulesForCountry(groupState.group.countryId);
+    const rules = pacRulesForCountry(
+      groupState.group.countryId,
+      lawLeversByCountry?.get(groupState.group.countryId)
+    );
     const localPerAnchor = pacLocalPerAnchor(
       { rates: pricing.rates, preset, priceLevel: pricing.priceLevel },
       groupState.group.countryId
@@ -653,7 +659,7 @@ async function settlePoliticalGroupsTurn(
         if (!groupState) continue;
         const contributionLaw = resolvePacContributionLaw(group.countryId, pacLawsByCountry);
         if (!contributionLaw.allowCorporatePacContributions) continue;
-        const rules = pacRulesForCountry(group.countryId);
+        const rules = pacRulesForCountry(group.countryId, lawLeversByCountry?.get(group.countryId));
         const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
         const requested = anchorToLocalAmount(
           Math.min(rules.alignedNppIncomeAnchor, contributionLaw.maxContributionAnchor),
@@ -704,7 +710,10 @@ async function settlePoliticalGroupsTurn(
 
   for (const groupState of groupStates.values()) {
     const groupId = groupState.group._id.toString();
-    const rules = pacRulesForCountry(groupState.group.countryId);
+    const rules = pacRulesForCountry(
+      groupState.group.countryId,
+      lawLeversByCountry?.get(groupState.group.countryId)
+    );
     groupState.actionBudget = nextActionBudget(
       groupState.actionBudget,
       rules.actionBudgetRegenPerTurn,
@@ -775,7 +784,10 @@ async function settlePoliticalGroupsTurn(
     const groupState = groupStates.get(groupId);
     if (!groupState) continue;
     if (isSponsoredGroup(groupState.group.kind)) continue;
-    const rules = pacRulesForCountry(groupState.group.countryId);
+    const rules = pacRulesForCountry(
+      groupState.group.countryId,
+      lawLeversByCountry?.get(groupState.group.countryId)
+    );
     const eligibleCandidates = membersByGroup.get(groupId) ?? new Set<string>();
     const weights = contributionWeightsByGroup.get(groupId) ?? [];
     const tally = headVoteTally(
@@ -811,7 +823,7 @@ async function settlePoliticalGroupsTurn(
       ballotClosed,
     });
     if (outcome === "pending") continue;
-    const rules = pacRulesForCountry(offer.countryId);
+    const rules = pacRulesForCountry(offer.countryId, lawLeversByCountry?.get(offer.countryId));
     if (outcome === "expired_unaccepted") {
       offerUpdates.push({
         offer,

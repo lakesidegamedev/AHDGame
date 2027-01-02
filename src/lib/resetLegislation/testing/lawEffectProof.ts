@@ -53,6 +53,7 @@ const DIRECT_RULES: Readonly<
   L07: leverRule("L07", 0.05),
   L48: leverRule("L48", 2),
   L56: leverRule("L56", 0.05),
+  L70: leverRule("L70", 0.1),
 };
 
 /** A lever setting, measured from the centre choice as if that had been the opening law. */

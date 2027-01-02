@@ -36,6 +36,8 @@ export interface FomcMacroContext {
   expectedInflation?: number;
   /** Optional measured activity inputs (prevents raw GDP noise from voting HIKE in deflation). */
   activity?: ChairActivityInputs;
+  /** Legislated central-bank mandate inflation weight multiplier (neutral 1). */
+  cbInflationWeightMult?: number;
 }
 
 /**
@@ -51,6 +53,7 @@ export function seatDesiredStep(alignment: ChairAlignment, ctx: FomcMacroContext
     alignment,
     expectedInflation: ctx.expectedInflation,
     activity: ctx.activity,
+    cbInflationWeightMult: ctx.cbInflationWeightMult,
   });
   const effectiveInflation = resolveEffectiveInflationSignal(
     ctx.inflationRate,

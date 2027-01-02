@@ -105,6 +105,7 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "sec.ruralDevelopment",
     "sec.agriculturalParity",
     "L37",
+    "L77",
   ],
   "commerce-justice-science": [
     "commerce",
@@ -147,6 +148,11 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "L61",
     "L62",
     "L66",
+    "L72",
+    "L73",
+    "L78",
+    "L86",
+    "L92",
   ],
   defense: [
     "defense",
@@ -162,6 +168,8 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "sec.strategicStockpiles",
     "L48",
     "L53",
+    "L87",
+    "L88",
   ],
   "energy-water": [
     "energy",
@@ -175,6 +183,7 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "L29",
     "L30",
     "L63",
+    "L76",
   ],
   "financial-services": [
     "financialServices",
@@ -203,6 +212,14 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "L47",
     "L65",
     "L67",
+    "L68",
+    "L69",
+    "L70",
+    "L71",
+    "L74",
+    "L83",
+    "L84",
+    "L85",
   ],
   "homeland-security": [
     "homelandSecurity",
@@ -234,6 +251,7 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "L31",
     "L33",
     "L41",
+    "L75",
   ],
   "labor-hhs-education": [
     "education",
@@ -293,6 +311,12 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "L51",
     "L52",
     "L58",
+    "L79",
+    "L80",
+    "L81",
+    "L82",
+    "L90",
+    "L91",
   ],
   "legislative-branch": [
     "legislativeBranch",
@@ -322,6 +346,7 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "sec.mutualSecurity",
     "sec.collectiveDefense",
     "L54",
+    "L89",
   ],
   "transportation-hud": [
     "transportation",

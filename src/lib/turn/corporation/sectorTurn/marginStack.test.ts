@@ -1,6 +1,7 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
 import { computeRevenueEffects } from "@/lib/corporations/rules/revenueEffects";
+import { NEUTRAL_LAW_LEVERS } from "@/lib/resetLegislation/rules/lawLevers";
 import type { CorporationLookups } from "../types";
 import {
   accumulateMarginModifiers,
@@ -123,17 +124,9 @@ describe("marginStack LawLevers wiring", () => {
           [
             "US",
             {
-              importFreight: 1,
-              exportFreight: 1,
-              monopolyCharge: 1,
-              readiness: 0,
-              wageFloor: 0,
+              ...NEUTRAL_LAW_LEVERS,
               regulatoryCostPp: 1.2,
-              capexBuildCostMult: 1,
               energyCostMult: 0.9,
-              unionLawBias: 0,
-              workerDemandBoost: 0,
-              sovereignSpreadBps: 0,
             },
           ],
         ]),
@@ -141,17 +134,9 @@ describe("marginStack LawLevers wiring", () => {
           [
             "TX",
             {
-              importFreight: 1,
-              exportFreight: 1,
-              monopolyCharge: 1,
-              readiness: 0,
-              wageFloor: 0,
+              ...NEUTRAL_LAW_LEVERS,
               regulatoryCostPp: 0.8,
-              capexBuildCostMult: 1,
               energyCostMult: 0.95,
-              unionLawBias: 0,
-              workerDemandBoost: 0,
-              sovereignSpreadBps: 0,
             },
           ],
         ]),
@@ -188,17 +173,9 @@ describe("marginStack LawLevers wiring", () => {
           [
             "US",
             {
-              importFreight: 1,
-              exportFreight: 1,
-              monopolyCharge: 1,
-              readiness: 0,
-              wageFloor: 0,
+              ...NEUTRAL_LAW_LEVERS,
               regulatoryCostPp: -1.5,
-              capexBuildCostMult: 1,
               energyCostMult: 1.12,
-              unionLawBias: 0,
-              workerDemandBoost: 0,
-              sovereignSpreadBps: 0,
             },
           ],
         ]),

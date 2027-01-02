@@ -1,11 +1,13 @@
 import { initializeIncomeTaxRates, incomeTaxRevenue } from "./rules/incomeTaxTiers";
 import { DEFLATION_TAX_BASE_FLOOR_PCT, nominalTaxBaseGrowthPct } from "./rules/nominalGrowth";
 import {
+  clampViceExciseBaseMult,
   nettedUniversalTaxRevenue,
   ordinaryIncomeTaxRevenue,
   tieredCapitalGainsTaxRevenue,
   universalTaxProxyBase,
 } from "./rules/universalTaxes";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 import {
   GDP_STATE_ESTATE_VALUE_FACTOR,
   GDP_STATE_EXCISABLE_GOODS_FACTOR,
@@ -270,7 +272,8 @@ export async function calculateFederalRevenue(
   // only). When provided, tariffs are netted against the GDP proxy so the
   // real sourced flow isn't double counted (the sourced imports are already
   // inside `bases.importValue`'s GDP estimate) - see the netting block below.
-  sourcedImports?: { tariffPaidAnchor: number; importValueAnchor: number }
+  sourcedImports?: { tariffPaidAnchor: number; importValueAnchor: number },
+  viceExciseBaseMult?: number
 ): Promise<FederalBudget["revenue"]> {
   const normalizedTaxRates = normalizeFederalTaxRates(taxRates) ?? {
     incomeTax: 0,
@@ -386,6 +389,9 @@ export async function calculateFederalRevenue(
   // Real-economy universal tax buckets from the latest corporation and banking passes.
   // Annualized by TURNS_PER_YEAR and netted out of each GDP background proxy base
   // using the same zero-double-counting invariant as tariffs above.
+  const resolvedViceExciseBaseMult = clampViceExciseBaseMult(
+    viceExciseBaseMult ?? lawLever(federalBudget?.lawLevers, "viceExciseBaseMult")
+  );
   const universalBuckets = federalBudget?.universalTaxReceiptsLocal;
   const bankCharterBucket = federalBudget?.bankLevyCharterReceiptsLocal;
   const nettedUniversal = (
@@ -409,7 +415,13 @@ export async function calculateFederalRevenue(
     const annualizedCoveredBaseLocal =
       ((corpBucket?.coveredBaseLocal ?? 0) + charterCovered) * TURNS_PER_YEAR;
     return nettedUniversalTaxRevenue({
-      proxyBaseLocal: universalTaxProxyBase(key, gdpLocal, budgetCountryId, ratePct),
+      proxyBaseLocal: universalTaxProxyBase(
+        key,
+        gdpLocal,
+        budgetCountryId,
+        ratePct,
+        key === "exciseDuty" ? resolvedViceExciseBaseMult : 1
+      ),
       ratePct,
       annualizedRealReceiptsLocal,
       annualizedCoveredBaseLocal,
@@ -451,7 +463,7 @@ export async function calculateFederalRevenue(
   // Universal Excise Tax (IE legacy multiplier > 30 keeps calibrated 1.5%-of-GDP base).
   const exciseDuty = universalTaxesEnabled
     ? nettedUniversal("exciseDuty", normalizedTaxRates.exciseDuty ?? 0)
-    : gdpLocal * 0.015 * ((normalizedTaxRates.exciseDuty ?? 0) / 100);
+    : gdpLocal * 0.015 * resolvedViceExciseBaseMult * ((normalizedTaxRates.exciseDuty ?? 0) / 100);
   // Production-method-aware Carbon Tax, Resource Windfall, Digital Services, Bank Levy, Estate, Wealth.
   const carbonTax = universalTaxesEnabled
     ? nettedUniversal("carbonTax", normalizedTaxRates.carbonTax ?? 0)
@@ -796,7 +808,8 @@ export async function calculateStateRevenue(
   stateId: string,
   countryId: CountryId,
   taxRates: Partial<StateTaxRates> | null | undefined,
-  federalGrants: number
+  federalGrants: number,
+  viceExciseBaseMult?: number
 ): Promise<StateBudget["revenue"]> {
   const normalizedTaxRates = normalizeStateTaxRates(taxRates) ?? {
     incomeTax: 0,
@@ -842,6 +855,8 @@ export async function calculateStateRevenue(
     };
   }
 
+  const resolvedViceMult =
+    viceExciseBaseMult ?? lawLever(stateBudget?.lawLevers, "viceExciseBaseMult");
   return computeStateRevenueFromBases({
     bases,
     taxRates: normalizedTaxRates,
@@ -850,6 +865,7 @@ export async function calculateStateRevenue(
     other: stateBudget?.revenue?.other || 0,
     resourceRoyalties: stateBudget?.revenue?.resourceRoyalties || 0,
     stateGdp: stateGdpForFallback,
+    viceExciseBaseMult: resolvedViceMult,
   });
 }
 

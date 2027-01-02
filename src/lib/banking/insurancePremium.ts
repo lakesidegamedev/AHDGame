@@ -196,6 +196,7 @@ export async function insurancePremiumBasisForTurn(
     cashReserves: number;
     reserveRatioRequired?: number;
     insuredCap?: number;
+    depositInsuranceMult?: number;
   }
 ): Promise<{
   insuredDeposits: number;
@@ -207,7 +208,7 @@ export async function insurancePremiumBasisForTurn(
     ({ id, balance }) => balance + (input.interestPaidByDepositor.get(id) ?? 0)
   );
   const [insuredCap, reserveRatioRequired] = await Promise.all([
-    input.insuredCap ?? getInsuredCap(db, input.currency),
+    input.insuredCap ?? getInsuredCap(db, input.currency, input.depositInsuranceMult),
     input.reserveRatioRequired ?? getReserveRequirement(db, input.currency),
   ]);
   const insuredDeposits =

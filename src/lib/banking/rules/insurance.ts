@@ -12,11 +12,18 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 /** Modern-era USD reference insured cap. Era/FX scaled at call time. */
 export const INSURED_CAP_REFERENCE_USD = 5_000_000;
 
+const DEPOSIT_INSURANCE_MULT_MIN = 0.4;
+const DEPOSIT_INSURANCE_MULT_MAX = 2.0;
+
 /** Convert the reference cap to the world's era and local currency units. */
-export function insuredCapForWorld(eraUnitScale: number, rate: number): number {
+export function insuredCapForWorld(eraUnitScale: number, rate: number, insuranceMult = 1): number {
   const scale = eraUnitScale > 0 && Number.isFinite(eraUnitScale) ? eraUnitScale : 1;
   const safeRate = rate > 0 && Number.isFinite(rate) ? rate : 1;
-  const anchor = INSURED_CAP_REFERENCE_USD / scale;
+  const mult =
+    typeof insuranceMult === "number" && Number.isFinite(insuranceMult)
+      ? clamp(insuranceMult, DEPOSIT_INSURANCE_MULT_MIN, DEPOSIT_INSURANCE_MULT_MAX)
+      : 1;
+  const anchor = (INSURED_CAP_REFERENCE_USD / scale) * mult;
   return Math.max(1, Math.round(anchor / safeRate));
 }
 

@@ -40,9 +40,9 @@ describe("exhaustive law <-> metric <-> world impact proof", () => {
     }
   });
 
-  it("verifies every v2 family (L01-L67) maps to valid catalog metrics, all 5 stances, and budget/appropriations categories", () => {
+  it("verifies every v2 family (L01-L92) maps to valid catalog metrics, all 5 stances, and budget/appropriations categories", () => {
     const validMetricIds = new Set(primaryMetrics.map((m) => m.id));
-    expect(resetLawFamilies).toHaveLength(67);
+    expect(resetLawFamilies).toHaveLength(92);
 
     for (const family of resetLawFamilies) {
       const ids = familyMetricIds(family);

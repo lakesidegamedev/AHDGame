@@ -13,10 +13,13 @@ export function fertilityPolicyIndex(
   prior: number | undefined,
   pressure: number,
   replacementTfr = 2.06,
-  maxBoost = FERTILITY_POLICY_MAX_BOOST
+  maxBoost = FERTILITY_POLICY_MAX_BOOST,
+  tfrShift = 0
 ): number {
   if (
-    ![opening, prior ?? opening, pressure, replacementTfr, maxBoost].every(Number.isFinite) ||
+    ![opening, prior ?? opening, pressure, replacementTfr, maxBoost, tfrShift].every(
+      Number.isFinite
+    ) ||
     maxBoost < 0 ||
     replacementTfr <= 0 ||
     opening < 0 ||
@@ -32,7 +35,8 @@ export function fertilityPolicyIndex(
       birthRateIndexToTFR(opening, replacementTfr) +
         (Math.max(-MAX_POLICY_PRESSURE, Math.min(MAX_POLICY_PRESSURE, pressure)) /
           MAX_POLICY_PRESSURE) *
-          (pressure < 0 ? FERTILITY_POLICY_MAX_REDUCTION : maxBoost)
+          (pressure < 0 ? FERTILITY_POLICY_MAX_REDUCTION : maxBoost) +
+        tfrShift
     )
   );
   const target = tfrToBirthRateIndex(targetTfr, replacementTfr);

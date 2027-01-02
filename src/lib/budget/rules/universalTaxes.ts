@@ -454,14 +454,23 @@ export function universalTaxProxyGdpShare(
   return (code ? spec.countryGdpShares?.[code] : undefined) ?? spec.defaultGdpShare;
 }
 
+/** Clamp regulated vice/substance excise tax base multiplier to its lever envelope. */
+export function clampViceExciseBaseMult(viceExciseBaseMult = 1): number {
+  return Number.isFinite(viceExciseBaseMult) ? Math.max(0.6, Math.min(1.5, viceExciseBaseMult)) : 1;
+}
+
 export function universalTaxProxyBase(
   key: UniversalTaxKey,
   gdp: number,
   countryId?: string,
-  rate?: number
+  rate?: number,
+  viceExciseBaseMult = 1
 ): number {
   const safeGdp = Number.isFinite(gdp) && gdp > 0 ? gdp : 0;
-  return safeGdp * universalTaxProxyGdpShare(key, countryId, rate);
+  const base = safeGdp * universalTaxProxyGdpShare(key, countryId, rate);
+  if (key !== "exciseDuty") return base;
+  const mult = clampViceExciseBaseMult(viceExciseBaseMult);
+  return mult === 1 ? base : base * mult;
 }
 
 export function universalTaxDisplayLabel(

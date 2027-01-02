@@ -54,6 +54,7 @@ import {
   mediaPullForState,
   type MediaPull,
 } from "@/lib/mediaEditorial/opinionPull";
+import { lawLever, type LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import type { StateSlant } from "@/lib/mediaEditorial/slant";
 
 import { isBucketTarget } from "@/lib/demographics/turnoutTarget";
@@ -559,14 +560,15 @@ export async function processAllStateDemographics(
   knownLegislationTypes?: readonly LegislationType[],
   /** Scheduled calls supply the turn to settle all demographic effects once. Omit only in controlled simulations. */
   turn?: number,
-  cadence = 1
+  cadence = 1,
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>
 ): Promise<number> {
   const inputs = await loadStateDemographicInputs(db, knownLegislationTypes);
   if (turn !== undefined)
     return withTurnValueSettlement(db, "legislative-demographics", turn, (db) =>
-      processAllStateDemographicsWork(db, inputs, turn, cadence)
+      processAllStateDemographicsWork(db, inputs, turn, cadence, lawLeversByCountry)
     );
-  return processAllStateDemographicsWork(db, inputs, turn, cadence);
+  return processAllStateDemographicsWork(db, inputs, turn, cadence, lawLeversByCountry);
 }
 async function loadStateDemographicInputs(
   db: Db,
@@ -660,7 +662,8 @@ async function processAllStateDemographicsWork(
   db: Db,
   inputs: Awaited<ReturnType<typeof loadStateDemographicInputs>>,
   turn?: number,
-  cadence = 1
+  cadence = 1,
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>
 ): Promise<number> {
   const {
     states,
@@ -798,9 +801,14 @@ async function processAllStateDemographicsWork(
           : censusCachedStateLean(demographics, leanContext);
       pullBuckets = censusBucketKeys(leanContext);
       if (calc && pullBuckets.length > 0) {
+        const slantPullMult = lawLever(
+          lawLeversByCountry?.get(state.countryId),
+          "mediaSlantPullMult"
+        );
         mediaPull = mediaPullForState(
           { economic: calc.economicLean, social: calc.socialLean },
-          slant
+          slant,
+          slantPullMult
         );
       }
     }

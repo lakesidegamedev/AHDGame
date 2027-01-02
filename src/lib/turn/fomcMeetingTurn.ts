@@ -41,6 +41,7 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { fomcNominationsCollection } from "@/lib/db/repositories/fomcNominations";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 
 function finiteOr(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
@@ -67,6 +68,7 @@ async function loadMacroContext(
           projection: {
             "economicFactors.inflationRate": 1,
             "economicFactors.expectedInflation": 1,
+            lawLevers: 1,
           },
         }
       )
@@ -98,6 +100,8 @@ async function loadMacroContext(
     getEraMonetaryBaseline(countryId, currentYear)?.neutralPrimeRate ??
     COUNTRY_CONFIGS[countryId].centralBank.defaultPrimeRate;
 
+  const cbInflationWeightMult = lawLever(budget?.lawLevers, "cbInflationWeightMult");
+
   return {
     neutralRate,
     inflationRate,
@@ -106,6 +110,7 @@ async function loadMacroContext(
     currentRate: bank.primeRate,
     ...(expectedInflation !== undefined ? { expectedInflation } : {}),
     ...(activity ? { activity } : {}),
+    ...(cbInflationWeightMult !== 1 ? { cbInflationWeightMult } : {}),
   };
 }
 

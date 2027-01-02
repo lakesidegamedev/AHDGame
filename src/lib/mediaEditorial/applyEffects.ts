@@ -4,6 +4,7 @@
  */
 import type { Db, ObjectId } from "mongodb";
 import { editorialAudienceFavorabilityNudge, type EditorialPosition } from "./rules";
+import { lawLever, type LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
@@ -52,8 +53,9 @@ export async function applyMediaEditorialEffects(args: {
     string,
     readonly { corporationId: string; stance: EditorialPosition; audienceShare: number }[]
   >;
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>;
 }): Promise<void> {
-  const { db, turn, outletsByState } = args;
+  const { db, turn, outletsByState, lawLeversByCountry } = args;
   if (!Number.isInteger(turn) || outletsByState.size === 0) return;
 
   const elections = await electionsCollection<ActiveElection>(db)
@@ -113,14 +115,22 @@ export async function applyMediaEditorialEffects(args: {
   for (const candidate of candidates) {
     const election = electionById.get(String(candidate.electionId));
     if (!election) continue;
-    const party = partyByKey.get(`${candidate.countryId ?? election.countryId}:${candidate.party}`);
+    const countryId = candidate.countryId ?? election.countryId;
+    const party = partyByKey.get(`${countryId}:${candidate.party}`);
     if (!party) continue;
     const outlets = outletsByState.get(election.state);
     if (!outlets) continue;
-    const amount = editorialAudienceFavorabilityNudge(outlets, {
-      economic: party.economicPosition,
-      social: party.socialPosition,
-    });
+    const slantPullMult = lawLever(lawLeversByCountry?.get(countryId), "mediaSlantPullMult");
+    const clampedMult = Math.max(0.4, Math.min(1.6, slantPullMult));
+    const maxPerTurn = 0.5 * clampedMult;
+    const amount = editorialAudienceFavorabilityNudge(
+      outlets,
+      {
+        economic: party.economicPosition,
+        social: party.socialPosition,
+      },
+      slantPullMult
+    );
     if (!(amount > 0)) continue;
 
     if (candidate.isNPP && candidate.nppId) {
@@ -128,14 +138,14 @@ export async function applyMediaEditorialEffects(args: {
       const existing = nppAmounts.get(id);
       nppAmounts.set(id, {
         id: candidate.nppId,
-        amount: Math.min(0.5, (existing?.amount ?? 0) + amount),
+        amount: Math.min(maxPerTurn, (existing?.amount ?? 0) + amount),
       });
     } else {
       const id = String(candidate.characterId);
       const existing = characterAmounts.get(id);
       characterAmounts.set(id, {
         id: candidate.characterId,
-        amount: Math.min(0.5, (existing?.amount ?? 0) + amount),
+        amount: Math.min(maxPerTurn, (existing?.amount ?? 0) + amount),
       });
     }
   }

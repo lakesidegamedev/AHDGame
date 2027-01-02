@@ -4,7 +4,11 @@ import { advanceProductivity, type ProductivityState } from "@/lib/resetMetrics/
 
 import { advanceEmployment, type EmploymentState } from "@/lib/labour/rules/employment";
 import { effectiveMinWageKaitz, effectiveUnionLawBias } from "@/lib/labour/laborCost";
-import { resolveRegulatoryCostPp } from "@/lib/turn/corporation/lawLeverLookups";
+import {
+  resolveAutomationAbsorptionMult,
+  resolveRegulatoryCostPp,
+} from "@/lib/turn/corporation/lawLeverLookups";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 
@@ -528,6 +532,9 @@ export function buildMetricStateWrites(context: RunMetricEngineStageContext) {
     }
     const envelopes = { ...cachedEnvelopes };
 
+    const fedBudget = context.budgetByCountry.get(countryId);
+    const stateBudget = context.stateBudgetById?.get(state._id);
+
     // 2027 world: education, automation absorption and housing for this region.
     // Housing pressure moves the cost of living target; absorbed workers become
     // background labour demand in the employment step below.
@@ -558,9 +565,14 @@ export function buildMetricStateWrites(context: RunMetricEngineStageContext) {
             EDU_SPEND_HALF_SAT,
             100
           ),
+          educationSpendingScaleMult: lawLever(fedBudget?.lawLevers, "educationSpendingScaleMult"),
           outputGap: hasTrend ? state.outputGap : 0,
           laws: context.societyLaws.get(countryId) ?? NO_SOCIETY_LAWS,
           automation: automationPolicyFor(context.automationPolicies, countryId),
+          automationAbsorptionMult: resolveAutomationAbsorptionMult(
+            fedBudget?.lawLevers,
+            stateBudget?.lawLevers
+          ),
         })
       : undefined;
     if (society) {
@@ -573,8 +585,6 @@ export function buildMetricStateWrites(context: RunMetricEngineStageContext) {
       "v2"
         ? context.CABINET_V2_MACRO_NODES
         : context.MACRO_NODES;
-    const fedBudget = context.budgetByCountry.get(countryId);
-    const stateBudget = context.stateBudgetById?.get(state._id);
     const fedKaitz =
       typeof fedBudget?.minimumWageKaitzRatio === "number"
         ? fedBudget.minimumWageKaitzRatio

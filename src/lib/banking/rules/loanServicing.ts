@@ -9,7 +9,7 @@
 import { subsidyAccrual } from "./sba";
 import { LOAN_DEFAULT_CREDIT_PENALTY_TURNS } from "./loanRecourse";
 import type { BankLoan } from "@/lib/db/types/bank";
-import { ARREARS_DEFAULT_TURNS, namedLoanInstalment } from "@/lib/banking/rules/loans";
+import { effectiveArrearsDefaultTurns, namedLoanInstalment } from "@/lib/banking/rules/loans";
 import type {
   BankingTransition,
   TransitionLeg,
@@ -56,11 +56,14 @@ export interface LoanServiceInput {
   /** Cash the borrower holds in the loan currency right now. */
   borrowerAvailable: number;
   turn: number;
+  /** Legislated extra arrears grace turns before default (neutral 0). */
+  extraGraceTurns?: number;
 }
 
 /** Decide this turn's servicing without touching anything. */
 export function decideLoanService(input: LoanServiceInput): LoanServiceDecision {
   const { loan, turn } = input;
+  const defaultTurns = effectiveArrearsDefaultTurns(input.extraGraceTurns);
   const outstanding = Math.max(0, loan.outstanding ?? 0);
   if (outstanding <= 0) {
     return {
@@ -79,7 +82,8 @@ export function decideLoanService(input: LoanServiceInput): LoanServiceDecision 
   }
   const { interestDue, principalDue, paymentDue, usedGraceStretch } = namedLoanInstalment(
     loan,
-    turn
+    turn,
+    input.extraGraceTurns
   );
   const available = Math.max(
     0,
@@ -93,7 +97,7 @@ export function decideLoanService(input: LoanServiceInput): LoanServiceDecision 
     const principalPaid = Math.max(0, payment - interestPaid);
     const nextOutstanding = Math.max(0, outstanding - principalPaid);
     const arrearsTurns = (loan.arrearsTurns ?? 0) + 1;
-    if (arrearsTurns >= ARREARS_DEFAULT_TURNS) {
+    if (arrearsTurns >= defaultTurns) {
       return {
         outcome: "defaulted",
         payment,
@@ -127,7 +131,7 @@ export function decideLoanService(input: LoanServiceInput): LoanServiceDecision 
   const nextOutstanding = Math.max(0, outstanding - principalPaid);
   if (nextOutstanding > 0 && usedGraceStretch && !loan.sbaLine) {
     const nextArrearsTurns = (loan.arrearsTurns ?? 0) + 1;
-    if (nextArrearsTurns >= ARREARS_DEFAULT_TURNS) {
+    if (nextArrearsTurns >= defaultTurns) {
       return {
         outcome: "defaulted",
         payment: paymentDue,

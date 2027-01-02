@@ -139,7 +139,7 @@ export function getBillsCampaignsAndActivityPhases(
           );
           if (result) phaseResults.socialAxisDrift = result;
           const pacResult = await runtime.runPhase("politicalGroupsTurn", () =>
-            processPoliticalGroupsTurn(db, newTurn, realNow)
+            processPoliticalGroupsTurn(db, newTurn, realNow, context.lawLeversByCountry)
           );
           if (pacResult) phaseResultsRecord.politicalGroupsTurn = pacResult;
         })();

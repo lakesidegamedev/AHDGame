@@ -50,6 +50,7 @@ import type { BankCharter, BankLoan } from "@/lib/db/types/bank";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
+import { lawLever, type LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 
 import { getBankId } from "@/lib/centralBank/helpers";
 import { loadBankingPolicy } from "@/lib/banking/policy";
@@ -74,7 +75,7 @@ import {
 import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaims";
 import { unbookedNamedLoanOriginationFees } from "@/lib/banking/rules/namedOriginationFees";
 import { maybeAutoUpstreamBankProfit } from "@/lib/banking/bankCash";
-import { npcBulkInstalment } from "@/lib/banking/rules/loans";
+import { effectiveNpcDefaultRatePercent, npcBulkInstalment } from "@/lib/banking/rules/loans";
 import { npcBulkCashUnit } from "@/lib/banking/rules/npcBulkCash";
 
 import { settleTransition } from "@/lib/banking/settlementJournal";
@@ -145,20 +146,26 @@ export interface BankingTurnOptions {
    * every value is the one the per-bank path would have fetched.
    */
   batchPerBankReads?: boolean;
+  /** Turn-cached mechanical law levers per country (0 extra DB queries). */
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>;
 }
 
 export async function processBankingTurn(
   db: Db,
   turn: number,
-  options: BankingTurnOptions = {}
+  options: BankingTurnOptions | ReadonlyMap<string, Partial<LawLevers>> = {}
 ): Promise<BankingTurnSummary> {
+  const normalizedOptions: BankingTurnOptions =
+    "get" in options && typeof options.get === "function"
+      ? { lawLeversByCountry: options }
+      : (options as BankingTurnOptions);
   ensureBankMoneyMoveOpenIndex(db);
   // Every settlement in the pass bumps the turn's banking telemetry document.
   // Unbatched, that was about 150 concurrent increments on one document per
   // turn; batched, one write when the pass ends. Counts are unchanged.
   return withSettlementReadSnapshot(() =>
     withBankingTelemetryBatch(db, turn, async () => {
-      const result = await runBankingTurn(db, turn, options);
+      const result = await runBankingTurn(db, turn, normalizedOptions);
       await serviceSba(db, turn);
       return result;
     })
@@ -300,7 +307,8 @@ async function runBankingTurn(
     list.push(row);
     byCurrency.set(c, list);
   }
-  const insuredCapPromise = getInsuredCaps(db, [...byCurrency.keys()]);
+  const lawLeversByCountry = options.lawLeversByCountry;
+  const insuredCapPromise = getInsuredCaps(db, [...byCurrency.keys()], lawLeversByCountry);
   const insuranceFundPromise = insuredCapPromise.then((caps) => ensureFunds(db, caps));
   const npcShareByBankId = new Map<string, number>();
   for (const [currency, peers] of byCurrency) {
@@ -334,6 +342,7 @@ async function runBankingTurn(
     premiumReceiptByKey: new Map(),
     npcLoanInterestEntries: [],
     namedLoanEntries: [],
+    lawLeversByCountry,
   };
   const depositSteps = substepMarker();
   // Recovery is complete. These applied move ids are independent of
@@ -533,6 +542,7 @@ async function runBankingTurn(
         db,
         turn,
         async (loan, bank, target, trackInsuranceRecovery, txEntries, prefetch) => {
+          const bankLevers = lawLeversByCountry?.get(getCountryIdForCurrency(bank.currency));
           if (loan.borrowerType === "npcBulk") {
             const recovered = await serviceDeadNpcBulkLoan(
               db,
@@ -542,7 +552,8 @@ async function runBankingTurn(
               target,
               trackInsuranceRecovery,
               prefetch?.householdPool,
-              prefetch?.householdCashUnit
+              prefetch?.householdCashUnit,
+              lawLever(bankLevers, "defaultRecoveryMult")
             );
             return {
               collected: recovered.collected,
@@ -562,7 +573,8 @@ async function runBankingTurn(
             target,
             trackInsuranceRecovery,
             txEntries,
-            prefetch?.borrower
+            prefetch?.borrower,
+            lawLever(bankLevers, "bankruptcyGraceTurns")
           );
           return {
             collected: serviced.bankCredit,
@@ -587,7 +599,7 @@ async function runBankingTurn(
     const started = performance.now();
     return runInLanes(loanBookOnly, BANKING_LANES, (row) =>
       borrowerLocks.run(borrowerKeysByBank.get(String(row.corp._id)) ?? [], async () => {
-        const loanResult = await processLoanBookOnlyBank(db, turn, row);
+        const loanResult = await processLoanBookOnlyBank(db, turn, row, lawLeversByCountry);
         if (!loanResult) return;
         summary.banksProcessed += 1;
         summary.loanInterestCollected += loanResult.interestCollected;
@@ -776,7 +788,8 @@ type LoanBookOnlyBank = { corp: Corporation; charter: BankCharter };
 async function processLoanBookOnlyBank(
   db: Db,
   turn: number,
-  row: LoanBookOnlyBank
+  row: LoanBookOnlyBank,
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>
 ): Promise<LoanServiceResult | null> {
   const { corp } = row;
   const live = await corporationsCollection(db).findOne({ _id: corp._id }, BANK_CHARTER_ONLY);
@@ -787,8 +800,21 @@ async function processLoanBookOnlyBank(
   if (charterCapabilities(charter).acceptNpcFunding.allowed) return null;
 
   const currency = charter.currency as CurrencyCode;
+  const bankCountryId = corp.countryId ?? getCountryIdForCurrency(currency);
+  const extraGraceTurns = lawLever(lawLeversByCountry?.get(bankCountryId), "bankruptcyGraceTurns");
   const serviced = await timedBankingStage(db, turn, "loanServicing", () =>
-    serviceNamedLoanBook(db, turn, corp, currency, charter.charteredTurn)
+    serviceNamedLoanBook(
+      db,
+      turn,
+      corp,
+      currency,
+      charter.charteredTurn,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      extraGraceTurns
+    )
   );
 
   const corporations = corporationsCollection(db);
@@ -916,7 +942,8 @@ export async function serviceDeadNpcBulkLoan(
   creditTarget: MoneyTarget,
   trackInsuranceRecovery: boolean,
   preloadedHouseholdPool?: number,
-  preloadedCashUnit?: number
+  preloadedCashUnit?: number,
+  defaultRecoveryMult = 1
 ): Promise<{
   collected: number;
   interest: number;
@@ -937,7 +964,10 @@ export async function serviceDeadNpcBulkLoan(
     preloadedHouseholdPool === undefined
       ? Math.max(0, cb?.externalBroadMoney ?? 0)
       : Math.max(0, preloadedHouseholdPool);
-  const defaultRate = getCreditBand(loan.creditBand).defaultRatePercent;
+  const defaultRate = effectiveNpcDefaultRatePercent(
+    getCreditBand(loan.creditBand).defaultRatePercent,
+    defaultRecoveryMult
+  );
   const cashUnit =
     preloadedCashUnit !== undefined
       ? preloadedCashUnit

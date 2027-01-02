@@ -16,7 +16,12 @@ import { resetLawOpeningBoardsCollection } from "@/lib/db/repositories/resetLawO
 import { resetLawProgramsCollection } from "@/lib/db/repositories/resetLawPrograms";
 import type { ResetLawProgramDocument } from "./program";
 import type { ResetLawOpeningBoard } from "./rules/openingBoard";
-import { LAW_LEVER_FAMILY_IDS, lawLeverTargets, stepLawLevers } from "./rules/lawLevers";
+import {
+  LAW_LEVER_FAMILY_IDS,
+  lawLeverTargets,
+  stepLawLevers,
+  type LawLevers,
+} from "./rules/lawLevers";
 import { openingChoice1991 } from "./rules/reviewCatalog";
 
 const referenceProjection = Object.fromEntries(
@@ -38,7 +43,13 @@ function openingChoicesFromBoard(
 export async function advanceLawLevers(
   db: Db,
   worldId: string | null | undefined,
-  turn: number
+  turn: number,
+  options?: {
+    onLeversResolved?: (resolved: {
+      byCountry: Map<string, Partial<LawLevers>>;
+      byState: Map<string, Partial<LawLevers>>;
+    }) => void;
+  }
 ): Promise<{ countries: number; regions: number }> {
   if (!worldId) return { countries: 0, regions: 0 };
   const programs = await resetLawProgramsCollection<ResetLawProgramDocument>(db)
@@ -111,30 +122,40 @@ export async function advanceLawLevers(
     regionalByKey.set(key, list);
   }
 
+  const resolvedByCountry = new Map<string, Partial<LawLevers>>();
   const federalOps: AnyBulkWriteOperation<FederalBudget>[] = [];
   for (const stored of federalBudgets) {
     const { countryId } = withNationalBudgetCountry(stored);
     // A re-run of the same turn must not take a second step.
-    if ((stored.lawLevers?.turn ?? -1) >= turn) continue;
+    if ((stored.lawLevers?.turn ?? -1) >= turn) {
+      if (stored.lawLevers) resolvedByCountry.set(countryId, stored.lawLevers);
+      continue;
+    }
     const countryPrograms = nationalByCountry.get(countryId) ?? [];
     const targets = lawLeverTargets({
       enacted: Object.fromEntries(countryPrograms.map((p) => [p.familyId, p.choice])),
       opening: openingChoicesFromBoard(nationalBoardByCountry.get(countryId)),
     });
+    const nextLevers = stepLawLevers(stored.lawLevers ?? {}, targets);
+    resolvedByCountry.set(countryId, nextLevers);
     federalOps.push({
       updateOne: {
         filter: { _id: stored._id },
         update: {
-          $set: { lawLevers: { ...stepLawLevers(stored.lawLevers ?? {}, targets), turn } },
+          $set: { lawLevers: { ...nextLevers, turn } },
         },
       },
     });
   }
 
+  const resolvedByState = new Map<string, Partial<LawLevers>>();
   const stateOps: AnyBulkWriteOperation<StateBudget>[] = [];
   for (const stored of stateBudgets) {
-    if ((stored.lawLevers?.turn ?? -1) >= turn) continue;
     const regionId = stored.stateId ?? String(stored._id);
+    if ((stored.lawLevers?.turn ?? -1) >= turn) {
+      if (stored.lawLevers) resolvedByState.set(regionId, stored.lawLevers);
+      continue;
+    }
     const countryId = stored.countryId ?? "US";
     const key = `${countryId}:${regionId}`;
     const regionPrograms = regionalByKey.get(key) ?? [];
@@ -143,11 +164,13 @@ export async function advanceLawLevers(
       enacted: Object.fromEntries(regionPrograms.map((p) => [p.familyId, p.choice])),
       opening: openingChoicesFromBoard(regionalBoardByKey.get(key)),
     });
+    const nextLevers = stepLawLevers(stored.lawLevers ?? {}, targets);
+    resolvedByState.set(regionId, nextLevers);
     stateOps.push({
       updateOne: {
         filter: { _id: stored._id, ...(stored.countryId ? { countryId: stored.countryId } : {}) },
         update: {
-          $set: { lawLevers: { ...stepLawLevers(stored.lawLevers ?? {}, targets), turn } },
+          $set: { lawLevers: { ...nextLevers, turn } },
         },
       },
     });
@@ -159,5 +182,6 @@ export async function advanceLawLevers(
       : null,
     stateOps.length ? stateBudgetsCollection(db).bulkWrite(stateOps, { ordered: false }) : null,
   ]);
+  options?.onLeversResolved?.({ byCountry: resolvedByCountry, byState: resolvedByState });
   return { countries: federalOps.length, regions: stateOps.length };
 }

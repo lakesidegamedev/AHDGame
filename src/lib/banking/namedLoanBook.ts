@@ -89,7 +89,8 @@ export async function servicePlayerLoan(
     name: string;
     currencyMatches?: boolean;
     borrowerCurrency?: string | null;
-  }
+  },
+  extraGraceTurns = 0
 ): Promise<LoanServiceResult> {
   const empty: LoanServiceResult = {
     interestCollected: 0,
@@ -188,6 +189,7 @@ export async function servicePlayerLoan(
     },
     bankId: bankCorporationId.toString(),
     trackInsuranceRecovery,
+    extraGraceTurns,
   });
   if (decision.outcome === "closed") {
     const closed = await settleTransition(db, transition);
@@ -298,7 +300,8 @@ export async function serviceNamedLoanBook(
   txThresholds?: TxThresholds,
   preloadedLoans?: readonly BankLoan[],
   preloadedBorrowers?: import("@/lib/turn/bankingPassLocks").PreloadedLoanBorrowers,
-  passTxEntries?: TxInput[]
+  passTxEntries?: TxInput[],
+  extraGraceTurns = 0
 ): Promise<LoanServiceResult> {
   const total: LoanServiceResult = {
     interestCollected: 0,
@@ -430,7 +433,8 @@ export async function serviceNamedLoanBook(
         undefined,
         false,
         txEntries,
-        preloaded
+        preloaded,
+        extraGraceTurns
       );
       total.interestCollected += loanResult.interestCollected;
       total.principalRepaid += loanResult.principalRepaid;
@@ -507,6 +511,7 @@ export async function serviceNamedLoanBook(
         creditTarget: target,
         bankId: corp._id.toString(),
         autoBlacklist: true,
+        extraGraceTurns,
       });
       if (preloaded) preloaded.available = Math.max(0, preloaded.available - decision.payment);
       decisions.push({ loan, decision, transition, borrowerKey: key });
@@ -543,7 +548,9 @@ export async function serviceNamedLoanBook(
         corp.name,
         undefined,
         false,
-        txEntries
+        txEntries,
+        undefined,
+        extraGraceTurns
       );
       total.interestCollected += loanResult.interestCollected;
       total.principalRepaid += loanResult.principalRepaid;

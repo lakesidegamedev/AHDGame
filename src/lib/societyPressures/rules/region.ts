@@ -46,10 +46,13 @@ export interface RegionSocietyInput {
   supplyGrowthPct?: number;
   universityEnrollment?: number;
   educationSpendingResponse: number;
+  educationSpendingScaleMult?: number;
   outputGap?: number;
   laws: SocietyLawPositions;
   /** Enacted US and UK automation laws; absent is no statute. */
   automation?: AutomationPolicy;
+  /** Retraining / re-employment speed multiplier from L82 automationAbsorptionMult (default 1). */
+  automationAbsorptionMult?: number;
 }
 
 export interface RegionSocietyResult {
@@ -87,6 +90,7 @@ export function advanceRegionSocietyPressures(input: RegionSocietyInput): Region
     target: educationIndexTarget({
       universityEnrollment: input.universityEnrollment,
       spendingResponse: input.educationSpendingResponse,
+      educationSpendingScaleMult: input.educationSpendingScaleMult,
     }),
     turnsPerYear: input.turnsPerYear,
   });
@@ -108,6 +112,9 @@ export function advanceRegionSocietyPressures(input: RegionSocietyInput): Region
       policySupport: reemploymentSupport(input.automation ?? NO_AUTOMATION_POLICY),
       outputGap: input.outputGap,
       educationIndex,
+      ...(input.automationAbsorptionMult !== undefined
+        ? { absorptionMult: input.automationAbsorptionMult }
+        : {}),
     }),
   });
   const householdCount = households(input.adults, input.countryId);

@@ -16,12 +16,15 @@ import { controlGroups } from "./enforcementRules";
 import {
   DOMINANT_CROSS_OWNERSHIP_TRIGGER_SHARE_PERCENT,
   DOMINANT_HORIZONTAL_CROSS_OWNERSHIP_CAP_PERCENT,
-  foreignInvestmentRuleForLevel,
+  effectiveForeignInvestmentRule,
   horizontalCrossOwnershipCapForLevel,
   subsidiaryCapForLevel,
 } from "./rules";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 
 export interface HorizontalReviewBasis {
   buyerRoot: string;
@@ -123,31 +126,77 @@ export async function assertSubsidiaryWithinCap(
   };
 }
 
+async function loadForeignOwnershipStrictness(db: Db, countryId: CountryId): Promise<number> {
+  const col = federalBudgetCollection(db);
+  if (typeof col?.findOne !== "function") return 0;
+  const doc = await col.findOne(
+    { _id: getNationalBudgetId(countryId) },
+    { projection: { lawLevers: 1 } }
+  );
+  return lawLever(doc?.lawLevers, "foreignOwnershipStrictness");
+}
+
 /**
  * Refuse a corporate buyer gaining control of a company in a country whose
- * Foreign Investment Act bans foreign-controlled subsidiaries, when the
- * buyer's group is headquartered elsewhere.
+ * Foreign Investment Act or phased `foreignOwnershipStrictness` law bars,
+ * caps, or screens foreign-controlled subsidiaries when the buyer's group is
+ * headquartered elsewhere.
  */
 export async function assertForeignControlAllowed(
   db: Db,
   buyer: ControlFields,
-  target: Pick<Corporation, "countryId">,
-  options: { viaMarket?: boolean } = {}
+  target: Pick<Corporation, "countryId"> &
+    Partial<Pick<Corporation, "shareholders" | "totalShares">>,
+  options: {
+    viaMarket?: boolean;
+    /** Preloaded host-country `foreignOwnershipStrictness` lever (-2..+2); avoids a budget read. */
+    foreignOwnershipStrictness?: number;
+    /** Optional post-trade foreign ownership percent to check against strictness share caps. */
+    proposedForeignSharePct?: number;
+    /** Optional shares being added by `buyer` on `target` to compute post-trade share percent. */
+    addedShares?: number;
+  } = {}
 ): Promise<LawRejection | null> {
   const root = await controllingRoot(db, buyer);
   if (root.countryId === target.countryId) return null;
-  const levels = await getMechanicalLawLevels(db, target.countryId as CountryId);
-  const rule = foreignInvestmentRuleForLevel(levels.foreignInvestment).kind;
+  const targetCountry = target.countryId as CountryId;
+  const [levels, strictness] = await Promise.all([
+    getMechanicalLawLevels(db, targetCountry),
+    options.foreignOwnershipStrictness !== undefined
+      ? Promise.resolve(options.foreignOwnershipStrictness)
+      : loadForeignOwnershipStrictness(db, targetCountry),
+  ]);
+  const rule = effectiveForeignInvestmentRule(levels.foreignInvestment, strictness);
   // Screening (and the share caps, which include it) reviews foreign takeovers
   // through merger review, which only acquisitions and takeovers go through.
-  if (options.viaMarket && (rule === "screening" || rule === "cap")) {
+  if (options.viaMarket && (rule.kind === "screening" || rule.kind === "cap")) {
     return {
       status: 400,
       error:
         "This country's Foreign Investment Act screens foreign takeovers. A group headquartered abroad must make an acquisition offer, which the competition authority reviews, instead of buying control on the market.",
     };
   }
-  if (rule !== "ban") return null;
+  if (rule.kind === "cap") {
+    const afterSharePct =
+      typeof options.proposedForeignSharePct === "number" &&
+      Number.isFinite(options.proposedForeignSharePct)
+        ? options.proposedForeignSharePct
+        : typeof options.addedShares === "number" &&
+            Number.isFinite(options.addedShares) &&
+            (target.totalShares ?? 0) > 0
+          ? (((target.shareholders?.find((s) => s.corporationId?.equals(buyer._id))?.shares ?? 0) +
+              options.addedShares) /
+              target.totalShares!) *
+            100
+          : undefined;
+    if (afterSharePct !== undefined && afterSharePct > rule.maxIndustrySharePct) {
+      return {
+        status: 400,
+        error: `This country's foreign ownership rules cap foreign corporate stakes at ${rule.maxIndustrySharePct}% of shares.`,
+      };
+    }
+  }
+  if (rule.kind !== "ban") return null;
   return {
     status: 400,
     error:

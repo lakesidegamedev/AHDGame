@@ -10,6 +10,7 @@ import type { Corporation } from "@/lib/db/types";
 import type { BankCharter } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
+import { lawLever, type LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { loadBankingPolicy, type BankingPolicySnapshot } from "@/lib/banking/policy";
 import { savingsReadsAuthoritative } from "@/lib/banking/rules/policy";
@@ -119,7 +120,8 @@ type EvalResult = {
  */
 export async function processBankSolvencyTurn(
   db: Db,
-  turn: number
+  turn: number,
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>
 ): Promise<BankSolvencyTurnSummary> {
   const policy = await loadBankingPolicy(db);
   if (!policy.privateBanking) {
@@ -205,7 +207,8 @@ export async function processBankSolvencyTurn(
           liveById.get(corp._id.toString()),
           reserveByCurrency,
           loanExposureByBank,
-          policy
+          policy,
+          lawLeversByCountry
         );
         if (!result) return;
         evaluated.set(corp._id.toString(), result);
@@ -363,7 +366,7 @@ export async function processBankSolvencyTurn(
 
   const resolutionStarted = Date.now();
   for (const failed of unresolved) {
-    const resolution = await resolveFailedBankDepositors(db, failed._id, turn);
+    const resolution = await resolveFailedBankDepositors(db, failed._id, turn, lawLeversByCountry);
     if (!resolution.resolved) continue;
     summary.depositorsResolved += 1;
     summary.insurancePaid += resolution.insurancePaid;
@@ -383,7 +386,8 @@ async function evaluateOneBank(
   live: Corporation | undefined,
   reserveByCurrency: Map<CurrencyCode, number>,
   loanExposureByBank: Map<string, LoanExposure>,
-  policy: BankingPolicySnapshot
+  policy: BankingPolicySnapshot,
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>
 ): Promise<{ row: EvalResult; forcedLiquidation: boolean } | null> {
   const propEnabled = policy.propTrading;
   if (
@@ -474,6 +478,8 @@ async function evaluateOneBank(
   const defaultsLastTurn = (exposure?.retailDefaults ?? 0) + (exposure?.interbankDefaults ?? 0);
 
   const postedCapital = Math.max(0, charter.postedCapital ?? 0);
+  const bankCountryId = live.countryId ?? getCountryIdForCurrency(currency);
+  const capitalOffsetPp = lawLever(lawLeversByCountry?.get(bankCountryId), "bankCapitalOffsetPp");
   const { confidence, band } = computeConfidence({
     cashReserves,
     liquidSecurities: Math.max(0, charter.sovereignTreasuryMarkValue ?? 0),
@@ -494,6 +500,7 @@ async function evaluateOneBank(
     discountWindowStigma: discountWindowStigma(charter, {
       playerDepositsAreLiabilities: savingsReadsAuthoritative(policy, currency),
     }),
+    capitalOffsetPp,
   });
 
   let fled = 0;
