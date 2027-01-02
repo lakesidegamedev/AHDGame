@@ -62,6 +62,7 @@ const OFFICE_TYPE_LABELS: Record<string, string> = {
 const LEDGER_TYPE_LABELS: Record<string, string> = {
   contribution: "Contribution",
   npp_affiliate_income: "Aligned company support",
+  sponsor_gift: "Sponsor gift",
   disbursement: "Member payout",
   ad_spend: "Campaign ad",
   sway_escrow: "Lobby offer held",
@@ -201,6 +202,10 @@ export function ledgerActorKindLabel(kind: string | null | undefined): string {
       return "Company";
     case "npp":
       return "NPP";
+    case "party":
+      return "Party";
+    case "union":
+      return "Union";
     case "system":
       return "System";
     default:

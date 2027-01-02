@@ -5,6 +5,8 @@ export type PoliticalGroupKind = "player" | "established" | "party" | "union";
 
 export type PoliticalLedgerEntryType =
   | "contribution"
+  /** Money a party or union gives its own PAC. */
+  | "sponsor_gift"
   | "npp_affiliate_income"
   | "disbursement"
   | "ad_spend"
@@ -73,7 +75,7 @@ export interface PoliticalGroupLedgerEntry {
   type: PoliticalLedgerEntryType;
   direction: "credit" | "debit";
   amount: number;
-  actorKind?: "character" | "corporation" | "npp" | "system";
+  actorKind?: "character" | "corporation" | "npp" | "party" | "union" | "system";
   actorId?: ObjectId | string;
   actorName?: string;
   targetKind?: "character" | "npp" | "candidate" | "bill_stage" | "election";
