@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import { setParentAutoFund } from "./setParentAutoFund";
+import { setParentAutoFund, type SetParentAutoFundInput } from "./setParentAutoFund";
 import { canActOnCorporationAsParent } from "../authorization";
 
 vi.mock("../authorization", () => ({
@@ -22,15 +22,16 @@ function world() {
   return memory;
 }
 
-const input = (over: Record<string, unknown> = {}) => ({
-  sub: { _id: subId } as never,
-  callerUserId: userId,
-  enabled: true,
-  mode: "fixed",
-  fixedAmount: 500,
-  now: new Date("2027-01-02"),
-  ...over,
-});
+const input = (over: Record<string, unknown> = {}) =>
+  ({
+    sub: { _id: subId } as never,
+    callerUserId: userId,
+    enabled: true,
+    mode: "fixed",
+    fixedAmount: 500,
+    now: new Date("2027-01-02"),
+    ...over,
+  }) as unknown as SetParentAutoFundInput;
 
 const stored = (memory: ReturnType<typeof world>) =>
   memory.collection("corporations").docs[0].parentAutoFund;
