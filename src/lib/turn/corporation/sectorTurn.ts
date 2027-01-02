@@ -1264,10 +1264,10 @@ function prepareProcessSector(
       ) {
         legacyInput.fundedRevenueLegs = revenueEffectLegs;
         legacyInput.fundedSubsidyPp = lookups.revenueEffects?.enabled === true ? subsidyMod : 0;
+        const rivalPayout = lookups.sectorRedistribution?.creditBySectorId.get(sectorId);
+        if (rivalPayout) legacyInput.fundedRivalPayout = rivalPayout;
       }
-      if (dominanceCostPct > 0) {
-        legacyInput.fundedDominanceCostPct = dominanceCostPct;
-      }
+      if (dominanceCostPct > 0) legacyInput.fundedDominanceCostPct = dominanceCostPct;
     }
     if (plantsMixPrice > 0) {
       legacyInput.outputMixPriceAnchor = plantsMixPrice;

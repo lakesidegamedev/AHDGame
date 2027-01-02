@@ -66,6 +66,12 @@ const marketResponse = {
       entry: { canEnter: true, reason: null, message: null },
       roomToBuildUnits: 543_000,
       roomScope: "state",
+      labour: {
+        jobseekers: 71_765,
+        labourForce: 1_813_167,
+        labourDemand: 1_500_000,
+        tightness: 0.9,
+      },
     },
   ],
   availableCountries: ["US"],
@@ -76,6 +82,7 @@ const marketResponse = {
   starterUnits: 60,
   foundingFeeAnchor: 500,
   foundingBuildTurns: 24,
+  starterWorkers: 1_150,
 };
 
 function suggestionReply() {
@@ -197,6 +204,109 @@ describe("ExpandMarketModal plants market finder", () => {
       maximumCostLocal: 1600,
     });
     expect(router.push).toHaveBeenCalledWith("/corporation/corp-1/sector/sector-9");
+  });
+
+  it("shows the jobs the first facility creates and the workers the state can hire", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(suggestionReply)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          strategies: [],
+          starterUnits: 60,
+          starterBuildLocal: 1100,
+          entryFeeLocal: 500,
+          totalCostLocal: 1600,
+          buildTurns: 24,
+          affordable: true,
+          // A heavier method than the envelope default: the strategy quote
+          // refines the crew figure.
+          starterWorkers: 940,
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <ExpandMarketModal
+        corpId="corp-1"
+        primaryType="agriculture"
+        secondaryType="retail"
+        liquidCapital={25_400}
+        plantsMode
+        onClose={() => undefined}
+      />
+    );
+
+    await screen.findByText("Best fit");
+    fireEvent.click(screen.getByRole("button", { name: "Review farm" }));
+    expect(await screen.findByText("Jobs and workers")).toBeTruthy();
+    // The strategy quote's crew wins over the envelope figure.
+    expect(await screen.findByText("940")).toBeTruthy();
+    expect(screen.getByText("New jobs at full staffing")).toBeTruthy();
+    expect(screen.getByText("Jobseekers in California")).toBeTruthy();
+    expect(screen.getByText("72k")).toBeTruthy();
+    expect(screen.getByText("Jobs employers in California want")).toBeTruthy();
+    expect(screen.getByText("1.5M")).toBeTruthy();
+    expect(
+      screen.getByText("There are more jobseekers in California than the new farm needs.")
+    ).toBeTruthy();
+  });
+
+  it("warns when the state's employers already want more workers than it has", async () => {
+    const tightResponse = {
+      ...marketResponse,
+      suggestions: [
+        {
+          ...marketResponse.suggestions[0],
+          labour: {
+            jobseekers: 9_000,
+            labourForce: 1_800_000,
+            labourDemand: 2_400_000,
+            tightness: 1.4,
+          },
+        },
+      ],
+    };
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(() =>
+        Promise.resolve({ ok: true, json: async () => tightResponse } as Response)
+      )
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          strategies: [],
+          starterUnits: 60,
+          starterBuildLocal: 1100,
+          entryFeeLocal: 500,
+          totalCostLocal: 1600,
+          buildTurns: 24,
+          affordable: true,
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <ExpandMarketModal
+        corpId="corp-1"
+        primaryType="agriculture"
+        secondaryType="retail"
+        liquidCapital={25_400}
+        plantsMode
+        onClose={() => undefined}
+      />
+    );
+
+    await screen.findByText("Best fit");
+    fireEvent.click(screen.getByRole("button", { name: "Review farm" }));
+    // No crew in the strategy quote reply: the envelope figure stands.
+    expect(await screen.findByText("1,150")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Employers in California already want more workers than the state has. These jobs fill only partly at first, and your pay relative to other employers decides your share."
+      )
+    ).toBeTruthy();
   });
 
   it("quotes the selected strategy and submits its price limit", async () => {

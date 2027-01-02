@@ -54,6 +54,10 @@ import { processFundedSector, processSector } from "@/lib/turn/corporation/secto
 import type { SectorTurnResult } from "@/lib/turn/corporation/sectorTurnTypes";
 import { fundedSectorValuation } from "@/lib/turn/corporation/fundedSectorValuation";
 import {
+  computeSectorPortfolioBookMultiplier,
+  type PortfolioSectorBookInput,
+} from "@/lib/corporations/rules/sectorDiversificationRebalance";
+import {
   perTurnIssuerBondInterestExpense,
   perTurnBondCouponIncomeAsHolder,
 } from "@/lib/bonds/corpBondCashflows";
@@ -99,6 +103,8 @@ function prepareProcessCorporationAccount(
   // Government subsidy credited on funded turns. Not sales revenue: it carries
   // no tax base and sits beside revenue in income.
   let corpSubsidyReceived = 0;
+  /** Share of the monopoly charge paid to this company as a smaller rival. */
+  let corpRivalPayout = 0;
   const siteCostParts = emptySiteCostParts();
   let corpHeadcount = 0;
   // Worker-morale accumulators (#84): revenue-weighted average sector wageLevel
@@ -106,6 +112,7 @@ function prepareProcessCorporationAccount(
   let corpWageWeighted = 0;
   let corpWageWeight = 0;
   let corpSectorNPV = 0; // Sum of sector NPVs for balance sheet price
+  const portfolioBookInputs: PortfolioSectorBookInput[] = [];
   // Funded valuation: units sold at base prices, for the real growth premium.
   let corpRealOutput = 0;
   // Stores' goods resold (anchor per turn): reported revenue and cost of goods, outside every economic base.
@@ -228,7 +235,15 @@ function prepareProcessCorporationAccount(
         context.fundedProfitHistory.set(sectorIdStr, fundedValue.profitHistory);
       }
     }
-    corpSectorNPV += fundedValue ? fundedValue.valueAnchor : r.npvContribution;
+    const sectorValueAnchor = fundedValue ? fundedValue.valueAnchor : r.npvContribution;
+    const nationalSharePct =
+      context.lookups.dominanceRunningCost?.nationalShareBySectorId.get(sectorIdStr) ?? 0;
+    portfolioBookInputs.push({
+      sectorType: sector.sectorType,
+      value: sectorValueAnchor,
+      nationalSharePct,
+    });
+    corpSectorNPV += sectorValueAnchor;
     corpRealOutput += fundedValue?.realOutputAnchor ?? 0;
 
     // O1c: paid growth cost → the operating state's capital investment.
@@ -242,6 +257,8 @@ function prepareProcessCorporationAccount(
     corpRevenue += r.hourlyRevenue;
     corpStoreGoods += r.storeGoodsResold ?? 0;
     corpSubsidyReceived += r.fundedSubsidyReceived ?? 0;
+    // Only what the site's saved results show is paid, so the screen adds up.
+    corpRivalPayout += fundedResult?.fundedRivalPayout ?? 0;
     // Weight worker morale (wageLevel) by sector revenue for the R&D factor.
     corpWageWeighted += r.hourlyRevenue * (sector.wageLevel ?? 1);
     corpWageWeight += r.hourlyRevenue;
@@ -281,6 +298,15 @@ function prepareProcessCorporationAccount(
       stateId: r.stateId,
       countryId: r.countryId,
     });
+  }
+
+  if (portfolioBookInputs.length > 0 && corpSectorNPV > 0) {
+    const portfolioBookAdj = computeSectorPortfolioBookMultiplier(portfolioBookInputs);
+    corpSectorNPV = Math.round(
+      corpSectorNPV *
+        portfolioBookAdj.netMultiplier *
+        (context.lookups.sectorRedistribution?.bookCenter ?? 1)
+    );
   }
 
   // Corporation-level costs (daily rates divided by TURNS_PER_DAY).
@@ -446,7 +472,7 @@ function prepareProcessCorporationAccount(
     (context.lookups.productLinesV2Enabled || context.lookups.mediaProductSlatesEnabled
       ? genericResearchSpend
       : hourlyRd);
-  const incomeBeforeCeo = corpRevenue + corpSubsidyReceived - costsBeforeCeo;
+  const incomeBeforeCeo = corpRevenue + corpSubsidyReceived + corpRivalPayout - costsBeforeCeo;
   const corpCountryId = corp.countryId;
 
   // Cap CEO salary: only pay what the corp can cover without going below zero.
@@ -483,7 +509,7 @@ function prepareProcessCorporationAccount(
     totalCorpCosts - corpCosts,
     totalCorpCosts
   );
-  const incomePreDividends = corpRevenue + corpSubsidyReceived - totalCorpCosts;
+  const incomePreDividends = corpRevenue + corpSubsidyReceived + corpRivalPayout - totalCorpCosts;
 
   // Corporate tax (territorial, per-sector): each sector pays its country's federal rate and its state's rate on its revenue-weighted apportioned share of corp income. Corp-level overhead is allocated across sectors by revenue share. Losing sectors pay 0; profitable sectors pay even if corp total is negative (nexus-based). Loss-making corps with all-negative sectors pay 0 in both tiers.
   const corpLevelCosts = totalCorpCosts - sectorMaintenanceTotal;
