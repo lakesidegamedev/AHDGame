@@ -151,23 +151,23 @@ export function LawProvisionComparison({
             .map((t) => {
               const up = levelDelta * t.weight > 0;
               const major = Math.abs(t.weight) >= 1;
-            const name = getMetricDisplayName(
-              countryId.toUpperCase() as PoliticalMetricsCountryId,
-              t.metricId as PoliticalMetricId
-            );
-            return (
-              <span
-                key={t.metricId}
-                className={`inline-flex items-center gap-0.5 text-body-sm ${
-                  up ? "text-success" : "text-error"
-                }`}
-                title={major ? "Primary target" : "Secondary target"}
-              >
-                <span aria-hidden="true">{up ? (major ? "▲▲" : "▲") : major ? "▼▼" : "▼"}</span>
-                {name}
-              </span>
-            );
-          })}
+              const name = getMetricDisplayName(
+                countryId.toUpperCase() as PoliticalMetricsCountryId,
+                t.metricId as PoliticalMetricId
+              );
+              return (
+                <span
+                  key={t.metricId}
+                  className={`inline-flex items-center gap-0.5 text-body-sm ${
+                    up ? "text-success" : "text-error"
+                  }`}
+                  title={major ? "Primary target" : "Secondary target"}
+                >
+                  <span aria-hidden="true">{up ? (major ? "▲▲" : "▲") : major ? "▼▼" : "▼"}</span>
+                  {name}
+                </span>
+              );
+            })}
         </div>
       )}
     </div>

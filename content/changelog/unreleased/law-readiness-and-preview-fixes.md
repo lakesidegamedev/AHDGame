@@ -6,7 +6,7 @@ summary: >-
   show the right arrow direction, diplomacy no longer claims to move trade
   balance, and the Policy Effects wiki matches both law systems.
 tags: [legislation, ui, military]
-badges: [fix]
+badges: [patch]
 areas: [backend, frontend]
 ---
 
