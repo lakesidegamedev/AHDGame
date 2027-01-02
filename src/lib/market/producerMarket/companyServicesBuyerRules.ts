@@ -1,13 +1,9 @@
 /**
- * Company spending on outside services as funded demand.
+ * Company spending on outside services as funded demand: head-office overhead,
+ * research and retooling buy services from producers in later turns.
  *
- * Head-office overhead, research unlocks and retooling take cash from a company
- * without naming a supplier. Here that cash buys consulting, software, network
- * services and electronics from producers in the next turns.
- *
- * Only part of the overhead is spent. The rest balances the revenue bonuses
- * (home location, state specialisation, sector fit) that no one else pays for,
- * so spending all of it would add money to the economy.
+ * Only part of the overhead is spent. The rest balances revenue bonuses that no
+ * one else pays for, so spending all of it would add money to the economy.
  *
  * Pure: amounts in, per-country purchase lines out. All amounts are in anchor.
  */
