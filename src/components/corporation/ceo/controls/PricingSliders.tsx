@@ -1,9 +1,13 @@
 "use client";
 
+import { useState } from "react";
+import { Segmented } from "@/components/corporation/dense/DenseKit";
 import { GOUGE_JUMP } from "@/lib/market/brandLoyalty";
 import {
+  AUTOMATIC_PRICING,
   FLOOR_CHOICES,
   INPUT_BUYING_STEPS,
+  isAutomaticPricing,
   MARKET_TARGET_STOPS,
   TOLERANCE_STEPS,
   type PricingSetting,
@@ -53,6 +57,38 @@ export function PricingSliders({
   showInputs = true,
   disabled = false,
 }: PricingSlidersProps) {
+  const [opened, setOpened] = useState(false);
+  const automatic = !opened && isAutomaticPricing(value, showInputs);
+  const choose = (mode: "automatic" | "custom") => {
+    setOpened(mode === "custom");
+    if (mode === "custom") return;
+    const { inputs, ...prices } = AUTOMATIC_PRICING;
+    onChange(showInputs ? { ...prices, inputs } : prices);
+  };
+  const modeRow = (
+    <div className="border-b border-card-border/60 py-2 last:border-b-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-body-sm font-medium text-foreground">How prices are set</span>
+        <Segmented
+          ariaLabel="How prices are set"
+          value={automatic ? "automatic" : "custom"}
+          options={[
+            { value: "automatic", label: "Automatic" },
+            { value: "custom", label: "Custom" },
+          ]}
+          disabled={disabled}
+          onChange={choose}
+        />
+      </div>
+      {automatic && (
+        <p className="mt-1 text-body-sm text-muted">
+          Follows the market. Asks more when you sell out and less when goods are left over.
+        </p>
+      )}
+    </div>
+  );
+  if (automatic) return modeRow;
+
   const marks: DecisionMark[] = [];
   if (good?.usualPricePct != null)
     marks.push({ at: good.usualPricePct + GOUGE_JUMP * 100, label: "Loyalty drops" });
@@ -69,6 +105,7 @@ export function PricingSliders({
 
   return (
     <>
+      {modeRow}
       <DecisionSlider
         name="Target"
         about="What you charge against the market price. At the market price your site asks a little more when it sells out and a little less when it does not."

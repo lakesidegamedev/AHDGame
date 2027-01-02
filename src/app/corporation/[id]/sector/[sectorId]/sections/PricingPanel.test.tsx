@@ -206,6 +206,7 @@ describe("PricingPanel asking prices", () => {
     expect(summary.textContent).toContain("Est. outside sales");
     expect(summary.textContent).toContain("Est. outside profit");
     expect(screen.queryByText("A higher price loses sales:")).toBeNull();
+    fireEvent.click(screen.getByText("Custom"));
     const target = screen.getByRole("slider", { name: "Target" });
     fireEvent.change(target, { target: { value: target.getAttribute("min") } });
     expect(screen.getByText("A higher price loses sales:")).toBeTruthy();

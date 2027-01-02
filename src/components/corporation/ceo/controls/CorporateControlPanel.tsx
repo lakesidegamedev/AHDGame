@@ -414,6 +414,7 @@ export function CorporateControlPanel({
                 </p>
               )}
               <PricingSliders
+                key={pricingGood ?? "company"}
                 value={pricing}
                 saved={savedPricing}
                 onChange={setPricing}

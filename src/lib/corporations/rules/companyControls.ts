@@ -8,6 +8,7 @@
 import type { CorporateSector, GoodPricing } from "@/lib/db/types/corporationSector";
 import type { CommodityType } from "@/lib/constants/commodities";
 import {
+  AUTOMATIC_PRICING,
   holdTurnsFor,
   toleranceOf,
   type PricingSetting,
@@ -127,13 +128,6 @@ function scoped<T extends object>(
   return { settings: { company, byGood }, exceptions: exceptions.size };
 }
 
-const USUAL_PRICING: PricingSetting = {
-  target: 0,
-  floor: null,
-  tolerance: toleranceOf(undefined),
-  inputs: "normal",
-};
-
 /** Reads the company's settings back from its sites. */
 export function readCompanyControls(sites: readonly SiteGoods[]): CompanyControls {
   const pricing = scoped(
@@ -144,7 +138,7 @@ export function readCompanyControls(sites: readonly SiteGoods[]): CompanyControl
         site: index,
       }))
     ),
-    USUAL_PRICING
+    AUTOMATIC_PRICING
   );
   const production = scoped(
     sites.flatMap(({ site, goods }, index) =>

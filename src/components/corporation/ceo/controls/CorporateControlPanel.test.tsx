@@ -80,6 +80,7 @@ const slide = (name: string, value: number) =>
 describe("CorporateControlPanel", () => {
   it("sends nothing until Apply, then sends the whole draft", async () => {
     const onApply = show();
+    fireEvent.click(screen.getByText("Custom"));
     slide("Target", MARKET_TARGET_STOPS.indexOf(-10));
     slide("Tolerance for unsold stock", 0);
     expect(screen.getByText("2 changes not applied")).toBeTruthy();
@@ -95,15 +96,28 @@ describe("CorporateControlPanel", () => {
     });
   });
 
+  it("starts on automatic and goes back to it in one click", () => {
+    show();
+    expect(screen.queryByLabelText("Target")).toBeNull();
+    fireEvent.click(screen.getByText("Custom"));
+    expect(screen.queryByText("Apply next turn")).toBeNull();
+    slide("Target", MARKET_TARGET_STOPS.indexOf(-10));
+    slide("Tolerance for input costs", 0);
+    fireEvent.click(screen.getByText("Automatic"));
+    expect(screen.queryByLabelText("Target")).toBeNull();
+    expect(screen.queryByText("Apply next turn")).toBeNull();
+  });
+
   it("gives one good its own price and lets it follow the company again", () => {
     show();
     fireEvent.change(screen.getByLabelText("Good to price"), { target: { value: "steel" } });
+    fireEvent.click(screen.getByText("Custom"));
     slide("Target", MARKET_TARGET_STOPS.indexOf(15));
     slide("Tolerance for unsold stock", 0);
     expect(screen.getByText("Has its own setting.")).toBeTruthy();
     expect(screen.getByText("2 changes not applied")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Good to price"), { target: { value: "" } });
-    expect(screen.getByLabelText("Target").getAttribute("aria-valuetext")).toBe("Market price");
+    expect(screen.queryByLabelText("Target")).toBeNull();
     fireEvent.change(screen.getByLabelText("Good to price"), { target: { value: "steel" } });
     fireEvent.click(screen.getByText("Follow the company"));
     expect(screen.queryByText("Apply next turn")).toBeNull();
@@ -111,6 +125,7 @@ describe("CorporateControlPanel", () => {
 
   it("says what each end of a price slider gives", () => {
     show();
+    fireEvent.click(screen.getByText("Custom"));
     expect(screen.getByText(", double the price")).toBeTruthy();
     expect(screen.queryByText("Double the market price. Few buyers.")).toBeNull();
     fireEvent.click(screen.getByLabelText("About Target"));
@@ -120,6 +135,7 @@ describe("CorporateControlPanel", () => {
 
   it("sets a lowest price and how dear inputs may get", async () => {
     const onApply = show();
+    fireEvent.click(screen.getByText("Custom"));
     fireEvent.change(screen.getByLabelText("Never sell for less than"), { target: { value: "0" } });
     slide("Tolerance for input costs", 0);
     fireEvent.click(screen.getByText("Apply next turn"));

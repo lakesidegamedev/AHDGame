@@ -201,6 +201,24 @@ export interface PricingSetting {
   inputs: InputBuying;
 }
 
+/** Automatic pricing: follow the market up and down. What every site does until told otherwise. */
+export const AUTOMATIC_PRICING: PricingSetting = {
+  target: 0,
+  floor: null,
+  tolerance: DEFAULT_TOLERANCE,
+  inputs: "normal",
+};
+
+/** Whether prices run on automatic. Input buying is left out for a by-product, which does not set it. */
+export function isAutomaticPricing(setting: PricingSetting, withInputs = true): boolean {
+  return (
+    setting.target === AUTOMATIC_PRICING.target &&
+    setting.floor === AUTOMATIC_PRICING.floor &&
+    setting.tolerance === AUTOMATIC_PRICING.tolerance &&
+    (!withInputs || setting.inputs === AUTOMATIC_PRICING.inputs)
+  );
+}
+
 export interface ProductionSetting {
   /** Output policy target, -25 to 25. */
   output: number;

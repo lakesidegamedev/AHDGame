@@ -7,7 +7,11 @@ import { InfoTooltip } from "@/components/InfoTooltip";
 import { SmallButton } from "@/components/corporation/dense/DenseKit";
 import { PricingSliders, targetLabel } from "@/components/corporation/ceo/controls/PricingSliders";
 import { GOUGE_JUMP } from "@/lib/market/brandLoyalty";
-import { postedPriceRatio, type PricingSetting } from "@/lib/corporations/rules/controlPanel";
+import {
+  AUTOMATIC_PRICING,
+  postedPriceRatio,
+  type PricingSetting,
+} from "@/lib/corporations/rules/controlPanel";
 import { projectPricingPosture } from "@/lib/corporations/rules/pricingProjection";
 import type { PlantsData, PricingData } from "../types";
 import { apiErrorText } from "@/lib/errors/catalog";
@@ -17,13 +21,6 @@ import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commoditie
 import { fmtUnits } from "../lib/plants";
 import { buildSectorWhyChangedReceipt } from "@/lib/economy/rules/whyChangedReceipt";
 import { WhyChangedCard } from "@/components/economy/WhyChangedCard";
-
-const MARKET_PRICING: PricingSetting = {
-  target: 0,
-  floor: null,
-  tolerance: "quick",
-  inputs: "normal",
-};
 
 function fmtPctSigned(v: number): string {
   const rounded = Math.round(v * 10) / 10;
@@ -72,7 +69,7 @@ export default function PricingPanel({
   const priorityText = useTranslations("corporations.sectorSupplyPriority");
   const { formatAmount, formatPrice } = useCurrency();
 
-  const [saved, setSaved] = useState<PricingSetting>(pricing.setting ?? MARKET_PRICING);
+  const [saved, setSaved] = useState<PricingSetting>(pricing.setting ?? AUTOMATIC_PRICING);
   const [draft, setDraft] = useState<PricingSetting>(saved);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");

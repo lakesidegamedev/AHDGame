@@ -19,6 +19,7 @@ areas: [fullstack]
 
 ## One way to set prices
 
+- Prices run on **Automatic** unless you choose otherwise. They follow the market, asking more when you sell out and less when goods are left over. Switch to **Custom** to set them yourself.
 - Every site has a price target against the market price, from half to double. Market, cost-plus and the automatic modes are gone.
 - **Never sell for less than** sets a lowest price from what the last run cost to make. Sites on cost-plus now follow the market price and never go below cost plus the same markup.
 - **Tolerance for unsold stock** sets how much can pile up before the price is cut, from holding firm to selling everything.
