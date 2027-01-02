@@ -1,5 +1,6 @@
 import type { AgeSexVector } from "../cohortVector";
 import { totalPopulation } from "../cohortVector";
+import { WAGE_LEVEL_MAX } from "@/lib/labour/laborCost";
 
 export interface RegionPullMetrics {
   gdpGrowth: number; // %
@@ -41,7 +42,7 @@ export function regionAttractiveness(m: RegionPullMetrics, countryAvgMedianIncom
       : 0;
   const wage =
     typeof m.labourWageIndex === "number" && Number.isFinite(m.labourWageIndex)
-      ? Math.max(0.5, Math.min(1.5, m.labourWageIndex))
+      ? Math.max(0.5, Math.min(WAGE_LEVEL_MAX, m.labourWageIndex))
       : 1;
   const climate =
     typeof m.climatePenalty === "number" &&
