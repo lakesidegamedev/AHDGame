@@ -1,6 +1,7 @@
 import type { AnyBulkWriteOperation, Document } from "mongodb";
 import { createPlannedIndexes, type IndexPlan } from "../indexPlans";
 import type { Migration } from "../types";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 
 const COUPON_BATCH_KIND = "sovereign_coupon_funded_batch_payout";
 const COUPON_BATCH_ID_RANGE = {
@@ -33,7 +34,7 @@ export const migration: Migration = {
   idempotent: true,
   execute: async (db, { dryRun }) => {
     const indexResult = await createPlannedIndexes(db, dryRun, TREASURY_BOND_PERF_INDEX_PLANS);
-    const moves = db.collection<Document & { _id: string }>("bankMoneyMoves");
+    const moves = bankMoneyMovesCollection<Document & { _id: string }>(db);
 
     const legacyRows = await moves
       .find(
