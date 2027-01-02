@@ -22,22 +22,11 @@ import {
 import type { ResolvedPrimaryUnderwritingOffer } from "@/lib/banking/underwritingOffer";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { resizeBoardForMode, type BoardMode } from "@/lib/corporations/board/boardMode";
-
-/**
- * True when the corp has any non-CEO character or corporation shareholder
- * holding shares. Used to block a late IPO that would dilute minority holders
- * who never consented (they bought/received shares while the corp was private).
- */
-function hasNonCeoShareholders(corp: Corporation): boolean {
-  const ceoIdStr = corp.ceoId.toString();
-  return corp.shareholders.some(
-    (s) =>
-      s.shares > 0 &&
-      s.characterId?.toString() !== ceoIdStr &&
-      // Corporation holders are also "non-CEO."
-      (s.corporationId !== undefined || s.characterId !== undefined)
-  );
-}
+import {
+  controllingParentOnlyNonCeoHolder,
+  nonCeoShareholders,
+  resolveValidListingParentApproval,
+} from "@/lib/corporations/listingParentApproval";
 
 export interface GoPublicInput {
   db: Db;
@@ -122,19 +111,42 @@ export async function goPublic(input: GoPublicInput): Promise<GoPublicResult> {
         status: 400,
       };
     }
+    // The founder's pre-IPO holding becomes the supershare class. Any holder
+    // outside the CEO would keep common stock, so the dual-class terms would
+    // not apply to the whole company.
+    if (nonCeoShareholders(corporation).length > 0) {
+      return {
+        ok: false,
+        error:
+          "Weighted voting rights (dual-class supershares) need the CEO to own every share before the IPO",
+        status: 400,
+      };
+    }
   }
 
   // Refuse if the private corp has minority holders. The IPO would dilute them
-  // without consent — they took their position when the corp was private and
-  // the spec assumes private corps are 100% CEO-owned. CEO must buy them out
-  // (or otherwise consolidate) before going public.
-  if (hasNonCeoShareholders(corporation)) {
-    return {
-      ok: false,
-      error:
-        "This corporation has minority shareholders. Buy them out before going public — IPO without consent would dilute them.",
-      status: 400,
-    };
+  // without consent: they took their position while the corp was private. The
+  // exception is a controlling corporate parent that is the ONLY non-CEO
+  // shareholder: it is diluting itself, so its CEO may approve the listing.
+  if (nonCeoShareholders(corporation).length > 0) {
+    const onlyParent = controllingParentOnlyNonCeoHolder(corporation);
+    if (!onlyParent) {
+      return {
+        ok: false,
+        error:
+          "This corporation has minority shareholders. Buy them out before going public — IPO without consent would dilute them.",
+        status: 400,
+      };
+    }
+    const parentApproval = await resolveValidListingParentApproval(db, corporation);
+    if (!parentApproval) {
+      return {
+        ok: false,
+        error:
+          "The controlling parent corporation must approve this listing before the corporation can go public. Its CEO can approve it from the corporation's Structure tab.",
+        status: 400,
+      };
+    }
   }
 
   if (corporation.lastPrivatizationTurn !== undefined) {
@@ -259,6 +271,7 @@ export async function goPublic(input: GoPublicInput): Promise<GoPublicResult> {
             updatedAt: now,
           },
         },
+        { $unset: "listingParentApproval" },
       ];
       const settlementInput: PrimaryUnderwritingFillInput = {
         bank: underwriting.bank,
@@ -319,6 +332,7 @@ export async function goPublic(input: GoPublicInput): Promise<GoPublicResult> {
             totalShares: placement.placedShares,
             publicFloat: placement.placedShares,
           },
+          $unset: { listingParentApproval: "" },
         }
       );
     } else {
@@ -387,6 +401,7 @@ export async function goPublic(input: GoPublicInput): Promise<GoPublicResult> {
               updatedAt: now,
             },
           },
+          { $unset: "listingParentApproval" },
         ]
       );
     }
