@@ -19,6 +19,7 @@ import { acceptPeace } from "@/lib/military/acceptPeace";
 import { isConflictConcluded } from "@/lib/military/conflictLifecycle";
 import { progressForSide } from "@/lib/military/occupation";
 import { maxIndemnityForGdp, validatePeaceOffer } from "@/lib/military/peaceOffer";
+import { loadDeterrence } from "@/lib/military/loadDeterrence";
 import { principalOf } from "@/lib/military/principal";
 import { logWireEvent } from "@/lib/wireEvent";
 import {
@@ -94,12 +95,14 @@ async function computerGovernmentSigns(
 ): Promise<boolean> {
   const { term, limit } = settlement;
   const pays = term.kind === "indemnity" && term.payer === countryId ? term.amount : 0;
-  const [approval, gdp] = await Promise.all([
+  const enemyId = principalOf(conflict, side === "A" ? "B" : "A");
+  const [approval, gdp, deterrence] = await Promise.all([
     governmentApprovalsCollection<{ countryId: string; warExhaustion?: number }>(db).findOne(
       { countryId },
       { projection: { warExhaustion: 1 } }
     ),
     pays > 0 ? gdpOf(db, countryId) : null,
+    loadDeterrence(db),
   ]);
   const start = conflict.controlStart ?? conflict.control;
   return (
@@ -112,6 +115,8 @@ async function computerGovernmentSigns(
       receivesReparations: term.kind === "indemnity" && term.payer !== countryId,
       isLimited: limit?.countryId === countryId,
       enemyIsLimited: limit !== null && limit.countryId !== countryId,
+      ownDeterrence: deterrence.get(countryId) ?? 0,
+      enemyDeterrence: enemyId ? (deterrence.get(enemyId) ?? 0) : 0,
     }) >= MEDIATION_ACCEPT_THRESHOLD
   );
 }

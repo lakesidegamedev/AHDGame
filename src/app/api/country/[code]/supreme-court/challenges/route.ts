@@ -13,6 +13,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import type { ConstitutionalChallenge } from "@/lib/db/types/constitutionalChallenge";
 import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtSeats";
+import { challengeVotingCloseTurn } from "@/lib/scotus/rules/constitutionalChallenge";
 import {
   fileConstitutionalChallenge,
   listChallengeableTargets,
@@ -25,7 +26,7 @@ interface RouteContext {
 }
 
 const fileChallengeSchema = z.object({
-  targetType: z.enum(["governor_executive_order", "pac_contribution_law"]),
+  targetType: z.enum(["governor_executive_order", "pac_contribution_law", "pac_audit"]),
   targetId: z.string().min(1).max(64),
 });
 
@@ -61,10 +62,13 @@ function serializeChallenge(c: ConstitutionalChallenge) {
     stateId: c.stateId ?? null,
     axis: c.axis,
     targetLean: c.targetLean,
-    filedByCharacterId: c.filedByCharacterId.toString(),
+    filedByHref: c.filedByCharacterId
+      ? `/character/${c.filedByCharacterId}`
+      : `/politicians/npp/${c.filedByNppId}`,
     filedByName: c.filedByName,
     filedByRole: c.filedByRole,
     filedAtTurn: c.filedAtTurn,
+    rulingByTurn: c.votingClosesAtTurn ?? challengeVotingCloseTurn(c.filedAtTurn),
     status: c.status,
     votes,
     tally: c.tally ?? null,
@@ -95,9 +99,9 @@ export async function GET(_request: Request, context: RouteContext) {
     }
 
     const db = await getDb();
-    const challenges = await listConstitutionalChallenges(db, countryId);
-    const eligibleTargets = await listChallengeableTargets(db, countryId, challenges);
     const char = auth.user.character;
+    const challenges = await listConstitutionalChallenges(db, countryId);
+    const eligibleTargets = await listChallengeableTargets(db, countryId, challenges, char?._id);
 
     const [standingRole, seat] = char
       ? await Promise.all([

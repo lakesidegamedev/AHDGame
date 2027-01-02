@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   surprise: vi.fn().mockResolvedValue({ spawned: false, decided: 0 }),
   settleChallenges: vi.fn().mockResolvedValue(2),
   npp: vi.fn().mockResolvedValue({ nominated: 1 }),
+  nppChallenge: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
@@ -20,6 +21,9 @@ vi.mock("@/lib/countries/us/antitrustCourt/settlement", () => ({
 }));
 vi.mock("@/lib/scotus/commands/constitutionalChallenge", () => ({
   settlePendingConstitutionalChallenges: m.settleChallenges,
+}));
+vi.mock("@/lib/scotus/commands/nppChallenge", () => ({
+  fileNppConstitutionalChallenge: m.nppChallenge,
 }));
 vi.mock("./scotusTenureTurn", () => ({ processScotusTenureTurn: vi.fn() }));
 vi.mock("./scotusDocketTurn", () => ({ processScotusDocketTurn: vi.fn() }));
@@ -37,6 +41,7 @@ describe("processScotusTurn", () => {
     expect(m.surprise).toHaveBeenCalledTimes(1);
     expect(m.surprise.mock.calls[0]).toHaveLength(5);
     expect(m.settleChallenges).toHaveBeenCalledWith(db, 5, new Date(0));
+    expect(m.nppChallenge).toHaveBeenCalledWith(db, 5);
     expect(result.challengesSettled).toBe(2);
     expect(result.nppNominations).toEqual({ nominated: 1 });
   });

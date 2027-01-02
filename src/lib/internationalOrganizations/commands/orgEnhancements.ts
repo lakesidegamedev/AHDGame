@@ -5,20 +5,22 @@ import type {
   OrgActionKind,
   OrgActionRecordDoc,
   OrgAmendmentDoc,
-  OrgComplianceDoc,
   OrgSummitDoc,
+  OrgVotedActionKind,
   OrgVoteSpeechDoc,
 } from "@/lib/db/types/orgEnhancements";
 import { orgActionRecordsCollection } from "@/lib/db/repositories/orgActions";
 import { orgAmendmentsCollection } from "@/lib/db/repositories/orgAmendments";
-import { orgComplianceCollection } from "@/lib/db/repositories/orgCompliance";
 import { orgSummitsCollection } from "@/lib/db/repositories/orgSummits";
 import { orgVoteSpeechesCollection } from "@/lib/db/repositories/orgVoteSpeeches";
+import { conflict } from "@/lib/api/errors";
 import { sanitizeDiplomaticText } from "@/lib/antagonist/rules/sanitizer";
 import { createSystemNewsPost } from "@/lib/news";
 import { logWireEvent } from "@/lib/wireEvent";
 import { isHardVetoVote } from "../resolutionRules";
-import { evaluateOrgCompliance } from "../rules/compliance";
+import { isMember } from "../service";
+import { proposeOrganizationLegislation } from "./proposeLegislation";
+import { resolveOrgProposalBudget, spendOrgProposalBudget } from "../orgHeadAgenda";
 
 function cName(id: CountryId): string {
   return COUNTRY_CONFIGS[id]?.name ?? id;
@@ -133,7 +135,10 @@ export async function proposeOrgAmendment(
   return { ok: true, amendment };
 }
 
-/** Enact an org-level enforcement/security action (`peacekeeping_mission`, `arms_embargo`, etc.). */
+/**
+ * Record a statement a member makes in its organisation's name. Anything that
+ * hits another country goes to a vote instead (`tableOrgVotedAction`).
+ */
 export async function enactOrgEnforcementAction(
   db: Db,
   params: {
@@ -151,6 +156,12 @@ export async function enactOrgEnforcementAction(
     now?: Date;
   }
 ): Promise<{ ok: true; action: OrgActionRecordDoc } | { ok: false; error: string }> {
+  if (!(await isMember(db, params.organizationId, params.proposedByCountry))) {
+    return {
+      ok: false,
+      error: `${cName(params.proposedByCountry)} is not a member of ${params.organizationId}.`,
+    };
+  }
   const titleCheck = sanitizeDiplomaticText(params.title, { minLength: 3, maxLength: 140 });
   if (!titleCheck.ok) {
     return { ok: false, error: `Invalid title (${titleCheck.rejectedReason ?? "safety"}).` };
@@ -175,7 +186,7 @@ export async function enactOrgEnforcementAction(
     title: titleCheck.sanitized,
     rationale: rationaleCheck.sanitized,
     durationTurns,
-    expiresTurn: params.kind === "expel_member" ? null : params.currentTurn + durationTurns,
+    expiresTurn: params.currentTurn + durationTurns,
     status: "active",
     actorId: params.actorId,
     actorName: params.actorName,
@@ -185,37 +196,69 @@ export async function enactOrgEnforcementAction(
 
   await orgActionRecordsCollection<OrgActionRecordDoc>(db).insertOne(action);
 
-  if (
-    params.targetCountryId &&
-    (params.kind === "suspend_member" || params.kind === "expel_member")
-  ) {
-    const id = `${params.organizationId}:${params.targetCountryId}`;
-    const evalRes = evaluateOrgCompliance({
-      previousStrikes: params.kind === "expel_member" ? 4 : 3,
-      duesInArrears: true,
-    });
-    await orgComplianceCollection<OrgComplianceDoc>(db).updateOne(
-      { _id: id },
-      {
-        $set: {
-          organizationId: params.organizationId,
-          countryId: params.targetCountryId,
-          stage: params.kind === "expel_member" ? "expulsion_eligible" : "voting_suspended",
-          strikes: evalRes.strikes,
-          reasons: [`${params.kind.replace(/_/g, " ")} enacted: ${titleCheck.sanitized}`],
-          waiverUntilTurn: null,
-          updatedTurn: params.currentTurn,
-          updatedAt: now,
-        },
-      },
-      { upsert: true }
-    );
-  }
-
   const headline = `${params.organizationId} enacted ${params.kind.replace(/_/g, " ")}: ${titleCheck.sanitized}`;
   await logWireEvent("country_brief", headline);
   await createSystemNewsPost(rationaleCheck.sanitized, "executive", { title: headline, db });
   return { ok: true, action };
+}
+
+/**
+ * Put an arms embargo, full sanctions or a suspension to the organisation's
+ * members, paid for from the same proposal pool as any other resolution.
+ */
+export async function tableOrgVotedAction(
+  db: Db,
+  params: {
+    organizationId: string;
+    kind: OrgVotedActionKind;
+    proposedByCountry: CountryId;
+    targetCountryId?: CountryId;
+    title: string;
+    rationale: string;
+    actorId: string;
+    actorName: string;
+    currentTurn: number;
+  }
+): Promise<{ ok: true; legislationId: string } | { ok: false; error: string }> {
+  const target = params.targetCountryId;
+  if (!target) return { ok: false, error: "Choose the country this is aimed at." };
+  const title = sanitizeDiplomaticText(params.title, { minLength: 3, maxLength: 120 });
+  const rationale = sanitizeDiplomaticText(params.rationale, { minLength: 3, maxLength: 600 });
+  if (!title.ok || !rationale.ok) return { ok: false, error: "Invalid title or rationale." };
+
+  const text = { title: title.sanitized, description: rationale.sanitized };
+  const input =
+    params.kind === "financial_sanctions"
+      ? { type: "sanctions" as const, targetCountryId: target, commodity: "all" as const, ...text }
+      : { type: params.kind, targetCountryId: target, ...text };
+  const actorId = new ObjectId(params.actorId);
+  const budget = await resolveOrgProposalBudget({
+    db,
+    organizationId: params.organizationId,
+    countryId: params.proposedByCountry,
+    actorCharacterId: actorId,
+    proposalType: params.kind === "suspend_member" ? "suspend_member" : "sanctions",
+    countryAuthorized: true,
+    currentTurn: params.currentTurn,
+  });
+  if (!budget.source) return { ok: false, error: "No diplomatic actions remaining this turn." };
+
+  const tabled = await proposeOrganizationLegislation({
+    db,
+    countryId: params.proposedByCountry,
+    orgId: params.organizationId,
+    actor: { characterId: actorId, characterName: params.actorName },
+    input,
+  });
+  if (!tabled.ok) return { ok: false, error: tabled.error };
+  const spent = await spendOrgProposalBudget(db, budget.source, {
+    organizationId: params.organizationId,
+    countryId: params.proposedByCountry,
+    characterId: actorId,
+    currentTurn: params.currentTurn,
+  });
+  if (!spent.ok) throw conflict("No proposal actions remain. Refresh and try again.");
+  return { ok: true, legislationId: tabled.legislationId };
 }
 
 /** Host a scheduled or emergency summit and publish its final sanitized communiqué. */

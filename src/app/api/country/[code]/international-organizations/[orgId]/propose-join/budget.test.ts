@@ -1,4 +1,7 @@
 // Collection-spy route fixtures isolate admission and session transport.
+vi.mock("@/lib/db/repositories/orgCompliance", () => ({
+  orgComplianceCollection: () => ({ find: () => ({ toArray: async () => [] }) }),
+}));
 vi.mock("@/lib/db/sessionDb", async (original) => ({
   ...(await original<typeof import("@/lib/db/sessionDb")>()),
   withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),

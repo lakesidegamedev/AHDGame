@@ -16,6 +16,7 @@ import {
 export const CONSTITUTIONAL_CHALLENGE_TARGET_TYPES: readonly ConstitutionalChallengeTargetType[] = [
   "governor_executive_order",
   "pac_contribution_law",
+  "pac_audit",
 ];
 
 export const CONSTITUTIONAL_CHALLENGE_STATUSES: readonly ConstitutionalChallengeStatus[] = [
@@ -34,9 +35,25 @@ export const CONSTITUTIONAL_CHALLENGE_FILING_FEE_ANCHORS = 0;
 /** Turns player justices have to vote. After that the votes cast decide the case. */
 export const CONSTITUTIONAL_CHALLENGE_VOTING_TURNS = 24;
 
-export function challengeVotingClosed(filedAtTurn: number, currentTurn: number): boolean {
-  return currentTurn - filedAtTurn >= CONSTITUTIONAL_CHALLENGE_VOTING_TURNS;
+/** Voting ends a turn before the measure lapses, or the ruling would change nothing. */
+export function challengeVotingCloseTurn(filedAtTurn: number, measureEndsAtTurn?: number): number {
+  const full = filedAtTurn + CONSTITUTIONAL_CHALLENGE_VOTING_TURNS;
+  return measureEndsAtTurn == null
+    ? full
+    : Math.max(filedAtTurn + 1, Math.min(full, measureEndsAtTurn - 1));
 }
+
+export function challengeVotingClosed(
+  challenge: { filedAtTurn: number; votingClosesAtTurn?: number },
+  currentTurn: number
+): boolean {
+  return (
+    currentTurn >= (challenge.votingClosesAtTurn ?? challengeVotingCloseTurn(challenge.filedAtTurn))
+  );
+}
+
+/** Campaign-finance enforcement is regulatory, so right-leaning justices tend to quash it. */
+export const PAC_AUDIT_CHALLENGE_LEAN = -2;
 
 /** Minimum majority threshold for a standard 9-seat SCOTUS bench. */
 export const CONSTITUTIONAL_CHALLENGE_STANDARD_BENCH_SIZE = 9;

@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
 // Route policy fixtures; atomic command rollback and races have dedicated suites.
+vi.mock("@/lib/db/repositories/orgCompliance", () => ({
+  orgComplianceCollection: () => ({ find: () => ({ toArray: async () => [] }) }),
+}));
 vi.mock("@/lib/api/withRecordedEconomicCommand", () => ({
   withRecordedEconomicCommand: async (
     db: unknown,

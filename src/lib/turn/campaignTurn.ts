@@ -677,14 +677,6 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
                 actions: actions,
                 totalFundsGenerated: incomeLocal,
                 totalActionsGenerated: actions,
-                // Money driver reads decaying recent spend (spendStock + this
-                // turn's accumulator), not lifetime balance and not the
-                // treasury. Maintenance is the "passive" portion of per-turn
-                // spend; upgrade purchases (via campaignCommands.ts) add the
-                // "active" portion. The reset sweep folds spendThisTurn into
-                // spendStock after voteAccumulation, so only the accumulator
-                // grows here.
-                spendThisTurn: maintenanceLocal,
               },
               $set: campaignSet,
             };

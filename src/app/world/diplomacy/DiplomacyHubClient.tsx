@@ -17,6 +17,7 @@ import {
   useDiplomacyHubState,
   type HubTab,
 } from "./useDiplomacyHubState";
+import { isVotedOrgAction } from "@/lib/db/types/orgEnhancements";
 import { KpiCell, OrgsBallotsAndWire } from "./DiplomacyHubWidgets";
 
 const TABS: ReadonlyArray<{ id: HubTab; label: string }> = [
@@ -323,7 +324,9 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
       setOrgActionRationale("");
       setActionFeedback({
         tone: "success",
-        text: `${orgActionId} enacted ${orgActionKind.replace(/_/g, " ")}.`,
+        text: isVotedOrgAction(orgActionKind)
+          ? `${orgActionId} members are now voting on it.`
+          : `${orgActionId} announced it.`,
       });
       await refreshHub();
     } finally {
@@ -1284,6 +1287,7 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
                       {ORG_ACTION_OPTIONS.map((k) => (
                         <option key={k} value={k}>
                           {k.replace(/_/g, " ")}
+                          {isVotedOrgAction(k) ? " (vote)" : ""}
                         </option>
                       ))}
                     </select>
@@ -1315,7 +1319,7 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
                     isLoading={actionBusy}
                     disabled={!orgActionTitle.trim() || !orgActionRationale.trim()}
                   >
-                    Enact org action
+                    {isVotedOrgAction(orgActionKind) ? "Put to a vote" : "Announce"}
                   </Button>
                 </div>
               </Card>
@@ -1326,7 +1330,7 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
                 {data.orgActions.length === 0 ? (
                   <EmptyState
                     title="No active mandates"
-                    description="Peacekeeping missions, arms embargoes, ceasefire demands, and suspensions appear here."
+                    description="Peacekeeping missions, ceasefire demands and joint exercises appear here. Embargoes and sanctions are listed under Organizations once members vote."
                   />
                 ) : (
                   <div className="space-y-2">
@@ -1350,11 +1354,11 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
                 )}
               </Card>
 
-              <Card title={`Compliance alerts (${data.orgCompliance.length})`}>
+              <Card title={`Suspended members (${data.orgCompliance.length})`}>
                 {data.orgCompliance.length === 0 ? (
                   <EmptyState
-                    title="All members compliant"
-                    description="Dues arrears, pledge shortfalls, suspensions, and expulsion eligibility appear here."
+                    title="No member is suspended"
+                    description="A member the others vote to suspend loses its vote for 48 turns."
                   />
                 ) : (
                   <div className="space-y-2">
@@ -1370,7 +1374,7 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
                           <Badge color="error">{c.stage.replace(/_/g, " ")}</Badge>
                         </div>
                         <div className="mt-0.5 text-muted">
-                          Strikes: {c.strikes} · {c.reasons.join(" ")}
+                          {c.reason} · votes again on turn {c.untilTurn}
                         </div>
                       </div>
                     ))}

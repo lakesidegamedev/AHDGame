@@ -42,6 +42,7 @@ import type {
   ResetDepartmentContinuitySnapshot,
 } from "./rules/liveDepartmentAccount";
 import { settleLiveDepartmentTurn } from "./rules/liveDepartmentTurn";
+import { loadMinistryCapacity } from "@/lib/cabinet/ministryCapacity";
 import type { ResetLawProgramDocument } from "@/lib/resetLegislation/program";
 import {
   activeDepartmentProgramFamilyIds,
@@ -232,6 +233,7 @@ async function settleCashTurnFor(
   ]) {
     if (!values) throw new Error("V2 cash needs actual bond flow capture");
   }
+  const ministryCapacity = await loadMinistryCapacity(db, countries, input.gameState);
   const planCountry = (country: (typeof countries)[number]) => {
     const books = treasuries.filter((row) => row.countryId === country && row._id === country);
     const reserves = continuity.filter((row) => row.countryId === country && row._id === country);
@@ -442,6 +444,7 @@ async function settleCashTurnFor(
           account,
           turn,
           authorityPaid,
+          capacityPercent: ministryCapacity(country, account.controllingSeatId),
           fundingControls,
           appropriatedDemand: effectiveDemand?.get(account._id),
           activeFamilyIds,

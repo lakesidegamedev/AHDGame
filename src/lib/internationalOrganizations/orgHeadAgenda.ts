@@ -57,6 +57,7 @@ const ORG_HEAD_AGENDA_PROPOSAL_TYPES: ReadonlySet<OrganizationResolutionType> = 
   "set_dues",
   "set_posture",
   "fund_agency",
+  "suspend_member",
 ]);
 
 export interface OrganizationHeadSeat {

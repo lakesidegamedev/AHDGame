@@ -729,6 +729,8 @@ export interface FederalBudget {
   automationLevyReceiptsLocal?: number;
   /** Monopoly charge kept by the Treasury on the latest turn, after rivals were paid (local currency). */
   monopolyChargeReceiptsLocal?: number;
+  /** Public anger at dominant companies, 0 to 100, weighted by sales on the latest turn. */
+  marketPowerPressure?: number;
   /**
    * Latest single-turn real-economy universal corporate tax collections (local currency),
    * annualized and netted against GDP background proxies in `calculateFederalRevenue`.

@@ -245,10 +245,6 @@ export interface TurnLog {
       skipped: number;
     } | null;
 
-    campaignSpendReset: {
-      campaignsReset: number;
-    } | null;
-
     electionTimers: {
       electionsAdvanced: number;
     } | null;

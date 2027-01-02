@@ -155,6 +155,8 @@ export interface PacGroupDetail {
     coolingOffEndsTurn?: number | null;
     contribution: { amount: number; share: number };
     corporations: PacCorporationRow[];
+    /** The sponsoring party or union's cash, when this viewer may give it to the PAC. */
+    sponsorTreasury?: number | null;
   } | null;
   swayOffers: PacSwayOfferRow[];
   moneySummary?: PacMoneySummary;
