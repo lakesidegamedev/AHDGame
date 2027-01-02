@@ -6,6 +6,9 @@ import type { CountryId } from "@/lib/constants/countries";
 import { resolvePolicyOptionJurisdiction } from "@/lib/legislature/jurisdiction";
 import { withAuthoredOptionJurisdiction } from "@/lib/governmentFinance/lawAdministrationCatalog";
 import { enactedLawsCollection } from "@/lib/db/repositories/enactedLaws";
+import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
+import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
+import { policyFieldsFromOption } from "@/lib/governorOffice/orders/revertPolicy";
 
 const COUNTRY_SCOPE_TO_ID: Record<string, CountryId> = {
   us: "US",
@@ -13,6 +16,61 @@ const COUNTRY_SCOPE_TO_ID: Record<string, CountryId> = {
   jp: "JP",
   de: "DE",
 };
+
+/**
+ * Strikes down laws still in force and brings back the one each replaced, in both
+ * the budget and the policy record, so neither side keeps a law the other lost.
+ * A policy a later bill or order already changed is left alone.
+ */
+export async function vacateEnactedLaws(
+  db: Db,
+  laws: readonly EnactedLaw[],
+  currentTurn: number,
+  now: Date
+): Promise<void> {
+  for (const law of laws) {
+    const sameSeat = {
+      countryId: law.countryId,
+      scope: law.scope,
+      legislationTypeId: law.legislationTypeId,
+      ...(law.stateId ? { stateId: law.stateId } : {}),
+    };
+    const previous = await enactedLawsCollection(db).findOne(
+      { ...sameSeat, _id: { $ne: law._id }, repealedAt: { $exists: true } },
+      { sort: { repealedAt: -1 } }
+    );
+    await enactedLawsCollection(db).updateOne({ _id: law._id }, { $set: { repealedAt: now } });
+    if (!previous) continue;
+    await enactedLawsCollection(db).updateOne(
+      { _id: previous._id },
+      { $unset: { repealedAt: "" } }
+    );
+    const index = previous.policyOptionIndex;
+    if (index === undefined) continue;
+    const type = await legislationTypesCollection(db).findOne(
+      { _id: law.legislationTypeId },
+      { projection: { policyOptions: 1 } }
+    );
+    const option = type?.policyOptions?.[index];
+    if (!option) continue;
+    await statePoliciesCollection(db).updateOne(
+      {
+        legislationTypeId: law.legislationTypeId,
+        countryId: law.countryId,
+        "enactedBy.kind": "bill",
+        "enactedBy.id": law.billId,
+      },
+      {
+        $set: {
+          ...policyFieldsFromOption(option, index),
+          enactedTurn: currentTurn,
+          enactedByBillId: previous.billId,
+          enactedBy: { kind: "bill", id: previous.billId },
+        },
+      }
+    );
+  }
+}
 
 export async function recordEnactedLaw(
   db: Db,

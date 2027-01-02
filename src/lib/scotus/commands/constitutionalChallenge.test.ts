@@ -4,6 +4,7 @@ import {
   castConstitutionalChallengeVote,
   fileConstitutionalChallenge,
   listConstitutionalChallenges,
+  settlePendingConstitutionalChallenges,
 } from "./constitutionalChallenge";
 import type { ConstitutionalChallenge } from "@/lib/db/types/constitutionalChallenge";
 
@@ -385,5 +386,44 @@ describe("constitutionalChallenge commands", () => {
     const list = await listConstitutionalChallenges(db, "US");
     expect(list).toHaveLength(1);
     expect(list[0]?.status).toBe("struck_down");
+  });
+
+  it("settles without any player vote when the bench is automated or voting has closed", async () => {
+    const chairId = new ObjectId();
+    mocks.parties.push({ countryId: "US", chairId });
+    mocks.gameState.pacContributionLawsByCountry = { US: { maxContributionAnchor: 1 } };
+    const npp = (seatNumber: number) => ({
+      seatNumber,
+      countryId: "US",
+      justiceMode: "npp",
+      justiceNppId: new ObjectId(),
+      economicLean: 0,
+      socialLean: 0,
+    });
+    const player = {
+      seatNumber: 3,
+      countryId: "US",
+      justiceMode: "character",
+      justiceCharacterId: new ObjectId(),
+      seatedAt: new Date("2026-01-01T00:00:00Z"),
+      economicLean: 0,
+      socialLean: 0,
+    };
+    mocks.seats.push(player);
+    const filed = await fileConstitutionalChallenge(
+      db,
+      { _id: chairId, name: "Party Chair" },
+      { targetType: "pac_contribution_law", targetId: "US" }
+    );
+    expect(filed.ok).toBe(true);
+    const now = new Date();
+    expect(await settlePendingConstitutionalChallenges(db, 101, now)).toBe(0);
+    expect(mocks.challenges[0].status).toBe("pending");
+    expect(await settlePendingConstitutionalChallenges(db, 124, now)).toBe(1);
+    expect(mocks.challenges[0].status).toBe("upheld");
+
+    mocks.challenges[0].status = "pending";
+    mocks.seats.splice(0, mocks.seats.length, npp(1), npp(2));
+    expect(await settlePendingConstitutionalChallenges(db, 101, now)).toBe(1);
   });
 });
