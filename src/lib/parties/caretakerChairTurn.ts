@@ -1,4 +1,4 @@
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type {
   Coalition,
   CoalitionPriority,
@@ -77,14 +77,20 @@ function pickCaretakerNpp(candidates: readonly NppDoc[]): NppDoc | null {
   })[0];
 }
 
-async function uniqueCoalitionName(db: Db, countryId: string, base: string): Promise<string> {
+async function fetchCoalitionNames(db: Db, countryId: string, base: string): Promise<Set<string>> {
+  const rows = await coalitionsCollection(db)
+    .find(
+      { countryId, name: { $regex: new RegExp(`^${escapeRegex(base)}`, "i") } },
+      { projection: { name: 1 } }
+    )
+    .toArray();
+  return new Set(rows.map((row) => String(row.name ?? "").toLowerCase()));
+}
+
+function chooseCoalitionName(base: string, existing: Set<string>): string {
   for (let i = 1; i <= 25; i += 1) {
     const name = i === 1 ? base : `${base} ${i}`;
-    const existing = await coalitionsCollection(db).findOne(
-      { countryId, name: { $regex: new RegExp(`^${escapeRegex(name)}$`, "i") } },
-      { projection: { _id: 1 } }
-    );
-    if (!existing) return name;
+    if (!existing.has(name.toLowerCase())) return name;
   }
   return `${base} ${Date.now()}`;
 }
@@ -129,19 +135,78 @@ function buildStarterPriority(
   };
 }
 
+async function createCaretakerCoalition(
+  db: Db,
+  partiesCol: ReturnType<typeof politicalPartiesCollection>,
+  party: PartyDoc,
+  partner: PartyDoc,
+  nppId: ObjectId,
+  currentTurn: number,
+  now: Date
+): Promise<CoalitionDoc | null> {
+  const newCoalitionId = new ObjectId();
+  const reserved = await partiesCol.findOneAndUpdate(
+    {
+      _id: party._id,
+      chairId: null,
+      viceChairId: null,
+      "caretakerChair.nppId": nppId,
+      $or: [{ coalitionId: null }, { coalitionId: { $exists: false } }],
+    },
+    {
+      $set: {
+        coalitionId: newCoalitionId,
+        "caretakerChair.lastCoalitionChangeTurn": currentTurn,
+        updatedAt: now,
+      },
+    },
+    { returnDocument: "after" }
+  );
+  if (!reserved) return null;
+
+  let inserted = false;
+  try {
+    const sequentialId = await getNextSequentialId(db, "coalition", party.countryId);
+    const baseName = `${party.name.slice(0, 45)} Alliance`;
+    const existingNames = await fetchCoalitionNames(db, party.countryId, baseName);
+    const name = chooseCoalitionName(baseName, existingNames);
+    const priority = buildStarterPriority(party, nppId, now);
+    const newCoalition: Coalition = {
+      _id: newCoalitionId,
+      sequentialId,
+      countryId: party.countryId,
+      name,
+      abbreviation: coalitionAbbreviation(party),
+      color: party.color,
+      chairPartyId: party._id,
+      chairCharacterId: null,
+      members: [{ partyId: party._id, partySequentialId: party.sequentialId, joinedAt: now }],
+      pendingInvites: [{ partyId: partner._id, invitedBy: nppId, invitedAt: now }],
+      joinRequests: [],
+      disbandVote: null,
+      priorities: [priority],
+      createdBy: nppId,
+      caretakerCreatedByNppId: nppId,
+      createdAt: now,
+      updatedAt: now,
+    } as Coalition;
+    await coalitionsCollection(db).insertOne(newCoalition);
+    inserted = true;
+    return newCoalition as CoalitionDoc;
+  } finally {
+    if (!inserted) {
+      await partiesCol.updateOne(
+        { _id: party._id, coalitionId: newCoalitionId },
+        { $set: { coalitionId: null, updatedAt: now } }
+      );
+    }
+  }
+}
+
 /**
- * One per-turn caretaker sweep, run after chair elections and committee
- * proposal expiry for the turn.
- *
- * 1. Clears stale caretaker seats when a human chair or vice-chair is seated.
- * 2. Seats an existing NPP as caretaker for each party with no chair.
- * 3. Phase 1: votes open proposals, answers coalition invitations, votes on
- *    coalition priorities and disband votes.
- * 4. Phase 2: inside a short post-election window, may start a coalition with
- *    the closest aligned, human-chaired partner.
- *
- * Cheap by construction: only chairless parties, their sitting NPPs and
- * coalitions in their countries are read. All choices are deterministic.
+ * Per-turn caretaker sweep run after chair elections and proposal expiry:
+ * clears stale seats, seats a sitting NPP for chairless parties, then lets
+ * each caretaker vote and, after an election, start a coalition.
  */
 export async function processCaretakerPartyChairs(
   db: Db,
@@ -223,36 +288,38 @@ export async function processCaretakerPartyChairs(
     nppsById.set(npp._id.toString(), npp);
   }
 
+  const seatOps: AnyBulkWriteOperation<PoliticalParty>[] = [];
   for (const party of chairless) {
     const key = `${party.countryId}:${party.sequentialId}`;
-    if (party.caretakerChair?.nppId) {
-      const current = nppsById.get(party.caretakerChair.nppId.toString());
+    const oldNppId = party.caretakerChair?.nppId ?? null;
+    if (oldNppId) {
+      const current = nppsById.get(oldNppId.toString());
       if (current && current.party === String(party.sequentialId)) continue;
-      // The seated NPP retired or left this party: drop the stale seat and
-      // fall through to pick a current sitting member, if there is one.
-      await partiesCol.updateOne(
-        { _id: party._id, "caretakerChair.nppId": party.caretakerChair.nppId },
-        { $unset: { caretakerChair: "" } }
-      );
       party.caretakerChair = null;
       result.cleared += 1;
     }
     const pick = pickCaretakerNpp(nppsByKey.get(key) ?? []);
-    if (!pick) continue;
-    const seated = await partiesCol.updateOne(
-      {
-        _id: party._id,
-        chairId: null,
-        viceChairId: null,
-        $or: [{ caretakerChair: { $exists: false } }, { caretakerChair: null }],
-      },
-      { $set: { caretakerChair: { nppId: pick._id, sinceTurn: currentTurn } } }
-    );
-    if (seated.modifiedCount > 0) {
-      party.caretakerChair = { nppId: pick._id, sinceTurn: currentTurn };
-      result.seated += 1;
+    if (!pick) {
+      if (oldNppId) {
+        seatOps.push({
+          updateOne: {
+            filter: { _id: party._id, "caretakerChair.nppId": oldNppId },
+            update: { $unset: { caretakerChair: "" } },
+          },
+        });
+      }
+      continue;
     }
+    seatOps.push({
+      updateOne: {
+        filter: { _id: party._id, chairId: null, viceChairId: null },
+        update: { $set: { caretakerChair: { nppId: pick._id, sinceTurn: currentTurn } } },
+      },
+    });
+    party.caretakerChair = { nppId: pick._id, sinceTurn: currentTurn };
+    result.seated += 1;
   }
+  if (seatOps.length > 0) await partiesCol.bulkWrite(seatOps);
 
   const caretakerCountryIds = Array.from(
     new Set(chairless.filter(isCaretakerChairActive).map((p) => p.countryId))
@@ -304,6 +371,19 @@ export async function processCaretakerPartyChairs(
   }
 
   const nppById = new Map(nppDocs.map((n) => [n._id.toString(), n]));
+  const partyUpdateOps: AnyBulkWriteOperation<PoliticalParty>[] = [];
+  const coalitionUpdateOps: AnyBulkWriteOperation<Coalition>[] = [];
+  const cooldownCutoffMs = now.getTime() - CARETAKER_COALITION_COOLDOWN_TURNS * MS_PER_TURN;
+  const recentCaretakerCountries = new Set(
+    coalitions
+      .filter(
+        (c) =>
+          Boolean(c.caretakerCreatedByNppId) &&
+          c.createdAt != null &&
+          new Date(c.createdAt).getTime() >= cooldownCutoffMs
+      )
+      .map((c) => c.countryId)
+  );
 
   for (const party of activeCaretakers) {
     const nppId = caretakerChairNppId(party);
@@ -355,7 +435,7 @@ export async function processCaretakerPartyChairs(
       if (updated) {
         result.proposalVotesCast += 1;
         // Keep local copies coherent if a later party in this sweep reads the same proposal.
-        const bucket = side === "proposing" ? updated.proposingVotes : updated.targetVotes;
+        const bucket = (side === "proposing" ? updated.proposingVotes : updated.targetVotes) ?? [];
         if (side === "proposing") proposal.proposingVotes = bucket;
         else proposal.targetVotes = bucket;
         proposal.status = updated.status;
@@ -394,18 +474,22 @@ export async function processCaretakerPartyChairs(
             party.coalitionId = candidate._id;
             coalition = candidate;
             result.inviteResponses += 1;
-            await partiesCol.updateOne(
-              { _id: party._id, "caretakerChair.nppId": nppId },
-              { $set: { "caretakerChair.lastCoalitionChangeTurn": currentTurn } }
-            );
+            partyUpdateOps.push({
+              updateOne: {
+                filter: { _id: party._id, "caretakerChair.nppId": nppId },
+                update: { $set: { "caretakerChair.lastCoalitionChangeTurn": currentTurn } },
+              },
+            });
             if (party.caretakerChair) party.caretakerChair.lastCoalitionChangeTurn = currentTurn;
             continue;
           }
         }
-        await coalitionsCollection(db).updateOne(
-          { _id: candidate._id },
-          { $pull: { pendingInvites: { partyId: party._id } } }
-        );
+        coalitionUpdateOps.push({
+          updateOne: {
+            filter: { _id: candidate._id },
+            update: { $pull: { pendingInvites: { partyId: party._id } } },
+          },
+        });
         candidate.pendingInvites = candidate.pendingInvites.filter(
           (inv) => inv.partyId.toString() !== partyKey
         );
@@ -449,10 +533,12 @@ export async function processCaretakerPartyChairs(
         result.priorityVotesCast += 1;
       }
       if (prioritiesChanged) {
-        await coalitionsCollection(db).updateOne(
-          { _id: coalition._id },
-          { $set: { priorities, updatedAt: now } }
-        );
+        coalitionUpdateOps.push({
+          updateOne: {
+            filter: { _id: coalition._id },
+            update: { $set: { priorities, updatedAt: now } },
+          },
+        });
         coalition.priorities = priorities;
         coalition.updatedAt = now;
       }
@@ -468,18 +554,18 @@ export async function processCaretakerPartyChairs(
           vote: "no" as const,
           votedAt: now,
         };
-        const pushed = await coalitionsCollection(db).updateOne(
-          {
-            _id: coalition._id,
-            disbandVote: { $ne: null },
-            "disbandVote.votes.partyId": { $ne: party._id },
+        coalitionUpdateOps.push({
+          updateOne: {
+            filter: {
+              _id: coalition._id,
+              disbandVote: { $ne: null },
+              "disbandVote.votes.partyId": { $ne: party._id },
+            },
+            update: { $push: { "disbandVote.votes": entry }, $set: { updatedAt: now } },
           },
-          { $push: { "disbandVote.votes": entry }, $set: { updatedAt: now } }
-        );
-        if (pushed.modifiedCount > 0) {
-          coalition.disbandVote.votes.push(entry);
-          result.disbandVotesCast += 1;
-        }
+        });
+        coalition.disbandVote.votes.push(entry);
+        result.disbandVotesCast += 1;
       }
     }
 
@@ -507,14 +593,7 @@ export async function processCaretakerPartyChairs(
     const partyNpps = nppsByKey.get(`${party.countryId}:${party.sequentialId}`) ?? [];
     if (!partyNpps.some((n) => Boolean(n.currentOffice))) continue;
 
-    const recentCaretakerCoalition = await coalitionsCollection(db).findOne({
-      countryId: party.countryId,
-      caretakerCreatedByNppId: { $exists: true },
-      createdAt: {
-        $gte: new Date(now.getTime() - CARETAKER_COALITION_COOLDOWN_TURNS * MS_PER_TURN),
-      },
-    });
-    if (recentCaretakerCoalition) continue;
+    if (recentCaretakerCountries.has(party.countryId)) continue;
 
     const partnerPool = countryParties.filter(
       (other) =>
@@ -534,82 +613,29 @@ export async function processCaretakerPartyChairs(
     )?.party;
     if (!partner) continue;
 
-    const newCoalitionId = new ObjectId();
-    const reservedParty = await partiesCol.findOneAndUpdate(
-      {
-        _id: party._id,
-        chairId: null,
-        viceChairId: null,
-        "caretakerChair.nppId": nppId,
-        $or: [{ coalitionId: null }, { coalitionId: { $exists: false } }],
-      },
-      {
-        $set: {
-          coalitionId: newCoalitionId,
-          "caretakerChair.lastCoalitionChangeTurn": currentTurn,
-          updatedAt: now,
-        },
-      },
-      { returnDocument: "after" }
+    const createdCoalition = await createCaretakerCoalition(
+      db,
+      partiesCol,
+      party,
+      partner,
+      nppId,
+      currentTurn,
+      now
     );
-    if (!reservedParty) continue;
-
-    let inserted = false;
-    try {
-      const sequentialId = await getNextSequentialId(db, "coalition", party.countryId);
-      const baseName = `${party.name.slice(0, 45)} Alliance`;
-      const name = await uniqueCoalitionName(db, party.countryId, baseName);
-      const priority = buildStarterPriority(party, nppId, now);
-      const newCoalition: Coalition = {
-        _id: newCoalitionId,
-        sequentialId,
-        countryId: party.countryId,
-        name,
-        abbreviation: coalitionAbbreviation(party),
-        color: party.color,
-        chairPartyId: party._id,
-        chairCharacterId: null,
-        members: [
-          {
-            partyId: party._id,
-            partySequentialId: party.sequentialId,
-            joinedAt: now,
-          },
-        ],
-        pendingInvites: [
-          {
-            partyId: partner._id,
-            invitedBy: nppId,
-            invitedAt: now,
-          },
-        ],
-        joinRequests: [],
-        disbandVote: null,
-        priorities: [priority],
-        createdBy: nppId,
-        caretakerCreatedByNppId: nppId,
-        createdAt: now,
-        updatedAt: now,
-      } as Coalition;
-      await coalitionsCollection(db).insertOne(newCoalition);
-      inserted = true;
-      party.coalitionId = newCoalitionId;
-      party.caretakerChair = {
-        nppId,
-        sinceTurn: party.caretakerChair?.sinceTurn ?? currentTurn,
-        lastCoalitionChangeTurn: currentTurn,
-      };
-      coalitions.push(newCoalition as CoalitionDoc);
-      result.coalitionsCreated += 1;
-    } finally {
-      if (!inserted) {
-        await partiesCol.updateOne(
-          { _id: party._id, coalitionId: newCoalitionId },
-          { $set: { coalitionId: null, updatedAt: now } }
-        );
-      }
-    }
+    if (!createdCoalition) continue;
+    party.coalitionId = createdCoalition._id;
+    party.caretakerChair = {
+      nppId,
+      sinceTurn: party.caretakerChair?.sinceTurn ?? currentTurn,
+      lastCoalitionChangeTurn: currentTurn,
+    };
+    coalitions.push(createdCoalition);
+    recentCaretakerCountries.add(party.countryId);
+    result.coalitionsCreated += 1;
   }
+
+  if (partyUpdateOps.length > 0) await partiesCol.bulkWrite(partyUpdateOps);
+  if (coalitionUpdateOps.length > 0) await coalitionsCollection(db).bulkWrite(coalitionUpdateOps);
 
   return result;
 }
