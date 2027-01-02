@@ -126,7 +126,7 @@ import type { Document } from "mongodb";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 
 /** Concurrent sovereign maturity settlements; one Treasury still runs one at a time. */
-const SOVEREIGN_MATURITY_LANES = 12;
+const SOVEREIGN_MATURITY_LANES = 24;
 const CORPORATE_SETTLEMENT_LANES = 8;
 
 async function waitForBondWork<const T extends readonly unknown[]>(

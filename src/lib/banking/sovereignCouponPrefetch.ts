@@ -286,32 +286,41 @@ export async function loadSovereignCouponSettlementPrefetch(
     ];
   });
   const kind = "sovereign_coupon_funded_batch_payout";
-  const batchRows = budgetIds.length
-    ? await bankMoneyMovesCollection<CouponBatchRecord>(db)
-        .find(
-          {
-            $or: [
-              // Flatten per-budget windows to top-level clauses so Mongo can
-              // select an index per branch instead of scanning under a nested $or.
-              ...windows.map((window) => ({ kind, ...window })),
-              { kind, status: "partial" },
-              { kind, projectionsCompletedAt: { $exists: false } },
-              // Legacy receipts without kind or turn stay reachable via status
-              // and turn indexes instead of walking every batch _id.
-              {
-                status: { $in: ["open", "partial"] },
-                _id: { $gte: "sovereign-coupon-batch:", $lt: "sovereign-coupon-batch;" },
-              },
-              {
-                turn: null,
-                _id: { $gte: "sovereign-coupon-batch:", $lt: "sovereign-coupon-batch;" },
-              },
-            ],
-          },
-          { projection: BATCH_PROJECTION, batchSize: 2048 }
-        )
-        .toArray()
-    : [];
+  const batchIdRange = {
+    $gte: "sovereign-coupon-batch:",
+    $lt: "sovereign-coupon-batch;",
+  };
+  let batchRows: CouponBatchRecord[] = [];
+  if (budgetIds.length > 0) {
+    const moves = bankMoneyMovesCollection<CouponBatchRecord>(db);
+    const findOpts = { projection: BATCH_PROJECTION, batchSize: 2048 };
+    // Split the 100+ branch $or into small indexed queries so Mongo picks
+    // the partial coupon indexes per predicate instead of stalling in one
+    // oversized OR plan or letting legacy turn:null rows poison it.
+    const queries: Array<Promise<CouponBatchRecord[]>> = [];
+    const windowChunkSize = 8;
+    for (let i = 0; i < windows.length; i += windowChunkSize) {
+      const chunk = windows.slice(i, i + windowChunkSize);
+      queries.push(
+        moves
+          .find(chunk.length === 1 ? { kind, ...chunk[0] } : { kind, $or: chunk }, findOpts)
+          .toArray()
+      );
+    }
+    queries.push(
+      moves.find({ kind, status: "partial" }, findOpts).toArray(),
+      moves.find({ kind, projectionsCompletedAt: { $exists: false } }, findOpts).toArray(),
+      moves.find({ status: { $in: ["open", "partial"] }, _id: batchIdRange }, findOpts).toArray(),
+      moves.find({ turn: null, _id: batchIdRange }, findOpts).toArray()
+    );
+    const byId = new Map<string, CouponBatchRecord>();
+    for (const rows of await Promise.all(queries)) {
+      for (const row of rows) {
+        if (!byId.has(row._id)) byId.set(row._id, row);
+      }
+    }
+    batchRows = [...byId.values()];
+  }
   steps.mark("budgets.prepare.batchRows");
   const budgetSet = new Set(budgetIds);
   const candidates = batchRows.flatMap((row) => {
