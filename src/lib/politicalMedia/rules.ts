@@ -268,6 +268,7 @@ export function allocatePoliticalAdOrders(
     }
     if (order.noRefund && fallbackCountries.has(order.countryId)) {
       fallbackAnchor += entry.remainingAnchor;
+      entry.deliveredAnchor += entry.remainingAnchor;
       entry.remainingAnchor = 0;
     }
 
