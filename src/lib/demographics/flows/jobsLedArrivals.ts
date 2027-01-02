@@ -1,16 +1,11 @@
 /**
  * Jobs-led tilt on where a country's international arrivals settle.
  *
- * Pass 1a sizes each region's net international migration from policy, laws
- * and the regional economy; this module only chooses where the country's
- * POSITIVE intake settles. A region whose employers are short-staffed and
- * pay above the going rate offered elsewhere in the country (the same gate
- * as the internal jobs-led flow) takes a larger share of the arrivals, up to
- * its own inflow cap. The national intake is conserved exactly: the other
- * intake regions give up the matching share, no new people are admitted,
- * regions taking no migrants keep taking none (policy stays the master
- * gate), and net-emigrating regions are untouched. Nothing here moves
- * residents between regions.
+ * Pass 1a sizes each region's net international migration; this module only
+ * redistributes the positive national intake toward jobs-led destination
+ * regions (short-staffed and paying above the going rate) within their own
+ * inflow caps. The national total is conserved exactly, regions taking no
+ * migrants keep taking none, and net-emigrating regions are untouched.
  */
 import { jobsLedDestinationSignal, type JobsLedRegionInput } from "./jobsLedMigration";
 

@@ -88,8 +88,10 @@ function runYear(bid: number) {
     expect(national).toBeCloseTo(national0, 3);
   }
   for (const vector of vectors.values())
-    for (const cell of Object.values(vector.byAge ?? {}))
-      expect(cell.male + cell.female).toBeGreaterThanOrEqual(0);
+    for (let age = 0; age <= 100; age++) {
+      expect(vector.male[age] ?? 0).toBeGreaterThanOrEqual(0);
+      expect(vector.female[age] ?? 0).toBeGreaterThanOrEqual(0);
+    }
   return { emiGained, emiPop: totalPopulation(vectors.get("EMI")!), national0 };
 }
 
