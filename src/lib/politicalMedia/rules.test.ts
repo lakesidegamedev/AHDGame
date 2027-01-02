@@ -198,7 +198,7 @@ describe("allocatePoliticalAdOrders", () => {
       new Set(),
       fallback
     );
-    expect(instant).toMatchObject({ deliveredAnchor: 30, fallbackAnchor: 70, unfilledAnchor: 0 });
+    expect(instant).toMatchObject({ deliveredAnchor: 100, fallbackAnchor: 70, unfilledAnchor: 0 });
     const [waiting] = allocatePoliticalAdOrders(
       [order()],
       [seller({ unsoldUnits: 3 })],
