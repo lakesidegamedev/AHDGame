@@ -13,7 +13,7 @@ describe("funded fertility ceiling", () => {
   it("uses the selected +0.40 ceiling by default", () => {
     const index = fertilityPolicyIndex(35, 35, 1.05);
     expect(birthRateIndexToTFR(index, 2.06) - birthRateIndexToTFR(35, 2.06)).toBeCloseTo(
-      0.35 * 0.02
+      0.35 * 0.04
     );
   });
   it.each([0.24, 0.32, 0.4])("caps positive pressure at +%s children", (maxBoost) => {
@@ -38,7 +38,7 @@ describe("funded fertility ceiling", () => {
     const start = 35;
     const next = fertilityPolicyIndex(start, start, 1.2, 2.06, 0.4);
     expect(birthRateIndexToTFR(next, 2.06) - birthRateIndexToTFR(start, 2.06)).toBeCloseTo(
-      0.4 * 0.02
+      0.4 * 0.04
     );
     expect(fertilityPolicyIndex(start, next, 0, 2.06, 0.4)).toBeLessThan(next);
     expect(settled(100, 1.2, 0.4)).toBeCloseTo(3.4 * 2.06);

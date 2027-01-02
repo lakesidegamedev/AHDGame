@@ -29,10 +29,10 @@ describe("v2 proxy policy drift", () => {
       currentValue = driftProxyValue({ ...input, currentValue });
     expect(currentValue).toBeCloseTo(quarterly, 5);
   });
-  it("closes a cadence-sized share of the gap with a 34 turn half-life", () => {
-    expect(policyDriftFraction(1)).toBeCloseTo(0.02, 10);
-    expect(policyDriftFraction(12)).toBeCloseTo(1 - 0.98 ** 12, 10);
-    expect(policyDriftFraction(48)).toBeCloseTo(1 - 0.98 ** 48, 10);
+  it("closes a cadence-sized share of the gap with a 17 turn half-life", () => {
+    expect(policyDriftFraction(1)).toBeCloseTo(0.04, 10);
+    expect(policyDriftFraction(12)).toBeCloseTo(1 - 0.96 ** 12, 10);
+    expect(policyDriftFraction(48)).toBeCloseTo(1 - 0.96 ** 48, 10);
     expect(policyDriftCadence(energySecurity)).toBe(1);
     expect(policyDriftCadence(roadCondition)).toBe(1);
     expect(policyDriftCadence(gradRate)).toBe(1);

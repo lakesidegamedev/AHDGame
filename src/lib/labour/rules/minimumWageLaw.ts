@@ -159,6 +159,8 @@ export interface MinimumWageBudget {
   countryId?: string | null;
   /** Admin override. Any number, including 0, wins over the law. */
   minimumWageKaitzRatio?: number | null;
+  /** National work law floor, walked in by the turn (lawLevers.ts). */
+  lawLevers?: { wageFloor?: number } | null;
 }
 
 /**
@@ -176,6 +178,11 @@ export function buildMinWageRatioWithLaws(
     // One national law per country; if two ever coexist the higher floor binds.
     const ratio = minimumWageLawKaitz(p.legislationTypeId, policyOptionIndexOf(p));
     lawRatio.set(p.countryId, Math.max(lawRatio.get(p.countryId) ?? 0, ratio));
+  }
+  for (const b of budgets) {
+    const ratio = clampRatio(b.lawLevers?.wageFloor ?? 0);
+    if (b.countryId && ratio > 0)
+      lawRatio.set(b.countryId, Math.max(lawRatio.get(b.countryId) ?? 0, ratio));
   }
   const overridden = new Set<string>();
   const out = new Map<string, number>();

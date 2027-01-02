@@ -375,6 +375,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
           currencyCode: 1,
           gdp: 1,
           gdpSmoothed: 1,
+          lawLevers: 1,
         },
       }
     )

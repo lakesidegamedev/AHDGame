@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getCatalog } from "@/lib/politicalLegislation/catalog";
 import { LAW_COUNTRY_IDS } from "@/lib/politicalLegislation/types";
 import { resetLawFamilies } from "../catalog";
-import profiles from "../provisionalBalanceProfiles.json";
+import { familyResponseProfile } from "../rules/familyMetricEffects";
 import knownGaps from "./lawEffectKnownGaps.json";
 import {
   MIN_STEP_POINTS,
@@ -17,10 +17,7 @@ const HOW_TO_FIX =
 
 describe("every law level proves its effect", () => {
   const families = resetLawFamilies.flatMap((family) =>
-    unprovenFamilySteps(
-      family,
-      profiles.find((profile) => profile.familyId === family.id)?.primaryResponse ?? []
-    )
+    unprovenFamilySteps(family, familyResponseProfile(family.id))
   );
   const lawBook = LAW_COUNTRY_IDS.flatMap((country) =>
     getCatalog(country)
@@ -57,9 +54,9 @@ describe("every law level proves its effect", () => {
     expect(
       proposedLawProof({ metricIds: ["31"], response: [0.9, 0.7, 0.69, 0.3, 0.1] }).proven
     ).toBe(0);
-    // Past the pressure cap, extra strength changes nothing.
+    // Strength piled on far past what counts in full is worth too little a step.
     expect(
-      proposedLawProof({ metricIds: ["31"], response: [1.7, 1.5, 1.1, 0.7, 0.2] }).proven
+      proposedLawProof({ metricIds: ["31"], response: [2.9, 2.7, 1.9, 1.1, 0.2] }).proven
     ).toBe(0);
     expect(proposedLawProof({ metricIds: ["31"], response: [] }).proven).toBe(0);
   });

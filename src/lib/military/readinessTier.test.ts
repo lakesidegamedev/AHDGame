@@ -118,3 +118,12 @@ describe("arsenal suppression moves the same baseline", () => {
     );
   });
 });
+
+describe("the armed-forces law moves the same baseline", () => {
+  it("shifts the target both ways and a broken value changes nothing", () => {
+    const plain = readinessBaselineOf("standard");
+    expect(readinessBaselineOf("standard", 0, null, 0, 6)).toBe(plain + 6);
+    expect(readinessBaselineOf("standard", 0, null, 0, -6)).toBe(plain - 6);
+    expect(readinessBaselineOf("standard", 0, null, 0, Number.NaN)).toBe(plain);
+  });
+});

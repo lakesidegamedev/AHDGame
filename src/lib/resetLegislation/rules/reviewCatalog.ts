@@ -10,6 +10,11 @@ import type { ProvisionalPriceProfile } from "./provisionalPricing";
 import { provisionalPriceVector } from "./provisionalPricing";
 import type { LawChoice, LawScope } from "./eligibility";
 import type { ReviewedLawOption } from "./reviewedOption";
+import {
+  familyMetricEffects,
+  familyMetricIds,
+  type FamilyResponseProfile,
+} from "./familyMetricEffects";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 const POSITIONS: readonly LegislativePosition[] = [
@@ -25,6 +30,7 @@ export interface CalibratedBalanceProfile extends ProvisionalPriceProfile {
   status: string;
   primaryResponse: readonly number[];
   secondaryResponseFactors: readonly number[];
+  linkedResponses?: FamilyResponseProfile["linkedResponses"];
 }
 
 export interface ReviewedOptionCatalogEntry {
@@ -161,8 +167,8 @@ export function buildReviewedOptionCatalog(input: {
       input.levelText?.[choice] ?? family.levels.find((level) => level.position === choice);
     if (!authored) throw new Error(`Missing ${family.id}:${choice} option text`);
     const annualAllocation = prices.fiveAnnualAllocations[index]!;
-    const response = profile.primaryResponse[index]!;
-    if (!Number.isFinite(response)) throw new Error(`Missing ${family.id}:${choice} response`);
+    const effects = familyMetricEffects(family, choice, profile);
+    if (!effects) throw new Error(`Missing ${family.id}:${choice} response`);
     return {
       option: {
         familyId: family.id,
@@ -183,10 +189,7 @@ export function buildReviewedOptionCatalog(input: {
       currentChoice,
       currentAnnualAllocation,
       annualAllocationDelta: annualAllocation - currentAnnualAllocation,
-      primaryMetricEffects: family.primaryMetricIds.map((metricId) => ({
-        metricId,
-        favorableNormalizedPoints: response,
-      })),
+      primaryMetricEffects: effects,
       balanceBasis: "game-calibrated-provisional",
     };
   });
@@ -212,7 +215,7 @@ export function buildReviewedOptionCatalog(input: {
       currentChoice,
       currentAnnualAllocation,
       annualAllocationDelta: -currentAnnualAllocation,
-      primaryMetricEffects: family.primaryMetricIds.map((metricId) => ({
+      primaryMetricEffects: familyMetricIds(family).map((metricId) => ({
         metricId,
         favorableNormalizedPoints: 0,
       })),

@@ -1,4 +1,6 @@
 import { recentNavairEngagements } from "@/lib/db/collections/navairEngagements";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { conflictRegions } from "@/lib/military/conflictRegions";
 import { region as regionNameOf } from "@/lib/navair/map";
 import { frontSupportFor } from "@/lib/navair/frontSupport";
@@ -144,6 +146,18 @@ export default async function ConflictRecordPage({
   // Same reasoning, second component: an unmet materiel reserve suppresses the baseline
   // too, so the record must quote it or promise a climb the tick will not deliver.
   const viewerArsenalSuppression = viewerAppropriation?.arsenalSuppression ?? 0;
+  // And the armed-forces law in force, which moves the same baseline.
+  const viewerReadinessLawShift = viewerCountry
+    ? lawLever(
+        (
+          await federalBudgetCollection(db).findOne(
+            { countryId: viewerCountry },
+            { projection: { lawLevers: 1 } }
+          )
+        )?.lawLevers,
+        "readiness"
+      )
+    : 0;
   // The department-wide readiness setting scales the SAME baseline (ticket #1140), so the
   // record has to quote against it for the same reason it quotes against the arrears.
   const viewerDefensePosition = viewerCountry
@@ -549,7 +563,8 @@ export default async function ConflictRecordPage({
       own,
       viewerArrearsRatio,
       viewerReadinessTier,
-      viewerArsenalSuppression
+      viewerArsenalSuppression,
+      viewerReadinessLawShift
     );
     return {
       divisions: own.length,
@@ -657,7 +672,8 @@ export default async function ConflictRecordPage({
     ownAtFront,
     viewerArrearsRatio,
     viewerReadinessTier,
-    viewerArsenalSuppression
+    viewerArsenalSuppression,
+    viewerReadinessLawShift
   );
   if (recovering > 0) {
     pending.push({
@@ -855,6 +871,7 @@ export default async function ConflictRecordPage({
     arrearsRatio: viewerArrearsRatio,
     readinessTier: viewerReadinessTier,
     arsenalSuppression: viewerArsenalSuppression,
+    readinessLawShift: viewerReadinessLawShift,
   };
 
   return <ConflictRecord conflict={conflict} />;
