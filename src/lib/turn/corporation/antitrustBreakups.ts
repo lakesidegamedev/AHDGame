@@ -28,7 +28,9 @@ import {
 import type { MechanicalLawLevel } from "@/lib/mechanicalLaws/rules";
 import { MERGER_REMEDY_TURNS, thresholdForLevel } from "@/lib/corporations/mergerReview/constants";
 import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authority";
+import { fireBreakupOrderPulse } from "@/lib/corporations/sentimentEvents";
 import type { NotificationInput } from "@/lib/notifications";
+import { newScandal } from "@/lib/corporations/board/scandals";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 /**
@@ -96,6 +98,7 @@ export async function processBreakupCases(
   );
   const corpById = new Map(corporations.map((c) => [c._id.toString(), c]));
   const ops: AnyBulkWriteOperation<Corporation>[] = [];
+  const orderedCorpIds: string[] = [];
   const notifyOwner = (corp: Corporation, title: string, message: string) => {
     if (corp.userId) {
       notices.push({
@@ -158,15 +161,21 @@ export async function processBreakupCases(
       thresholdPercent: open.thresholdPercent,
       countryId: open.countryId,
     };
+    const scandal = newScandal(turn);
     ops.push({
       updateOne: {
         filter: { _id: corp._id },
-        update: { $set: { pendingDivestiture: obligation }, $unset: { antitrustCase: "" } },
+        update: {
+          $inc: scandal.$inc,
+          $set: { pendingDivestiture: obligation, ...scandal.$set },
+          $unset: { antitrustCase: "" },
+        },
       },
     });
     corp.pendingDivestiture = obligation;
     delete corp.antitrustCase;
     result.ordered++;
+    orderedCorpIds.push(corp._id.toString());
     notifyOwner(
       corp,
       "Breakup ordered",
@@ -242,5 +251,6 @@ export async function processBreakupCases(
   }
 
   if (ops.length > 0) await corporationsCollection(db).bulkWrite(ops);
+  for (const corpId of orderedCorpIds) await fireBreakupOrderPulse(db, corpId);
   return result;
 }

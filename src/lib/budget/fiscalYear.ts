@@ -32,7 +32,7 @@ import {
 import { fiscalSupply, scaledSupplyPrograms } from "@/lib/appropriations/rules/programFunding";
 import { loadSupplySources } from "@/lib/appropriations/supplySources";
 import { calculateFederalSpending, calculateStateSpendingDetail } from "./spending";
-import { processAnnualDebt, resolveDebtCeilingCrisis, getDebtThreshold } from "./debt";
+import { processAnnualDebt, getDebtThreshold } from "./debt";
 import { raisedDebtCeiling } from "./rules/debtCeilingRaise";
 import { loadSovereignCouponBooks } from "@/lib/bonds/sovereignCouponBook";
 import { processFormulaGrants, updateStateGrantRevenue } from "./grants";
@@ -785,9 +785,6 @@ async function processFiscalYearWork(
         );
 
         if (countryId === COUNTRY_CONFIGS.US.id && raisedCeiling !== null) {
-          // Any breach is cured by the raise above, which is the resolution the
-          // crisis flag was waiting for (nothing else ever cleared it).
-          await resolveDebtCeilingCrisis(db);
           logger.info(
             "FiscalYear",
             `US debt ceiling raised to ${raisedCeiling} for FY${newFiscalYear}`

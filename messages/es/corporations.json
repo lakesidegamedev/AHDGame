@@ -1801,6 +1801,7 @@
       "summaryGovernance": "Gobernanza",
       "summaryEffShort": "Efic. {score}/100",
       "summaryReputation": "Reputación {score}/100",
+      "summaryScandals": "{count, plural, one {# escándalo reciente} other {# escándalos recientes}}",
       "summaryAudit": "Auditoría",
       "summaryFindingsNone": "Sin hallazgos",
       "summaryFindings": "{count, plural, one {# hallazgo} other {# hallazgos}}",

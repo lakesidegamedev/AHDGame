@@ -259,7 +259,7 @@ describe("company supply-chain receipt query", () => {
       "Government procurement"
     );
     expect(marketParty(JSON.stringify(["w", "investmentBuyer", "US"])).name).toBe(
-      "Construction and investment"
+      "Construction and company services"
     );
     expect(marketParty(seller.toString()).name).toBe("Former corporation");
   });

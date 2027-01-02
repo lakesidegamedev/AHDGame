@@ -1,3 +1,4 @@
+import { settleMonopolyChargeReceipts } from "./monopolyChargeReceipts";
 import { sectorIdHex } from "./sectorTurnSharedCache";
 import { readTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 /** Post-market side effects of the corporation turn: shadow phase, media, ventures, contracts, FX spreads and strike pulses. */
@@ -533,6 +534,7 @@ type CorporationTurnSideEffectInputs = {
   currentYear: number | undefined;
   advertisingDeliveredAnchorBySellerId: Map<string, number>;
   settledMarketingSpendAnchorByBuyerId: Map<string, number>;
+  monopolyChargeByCountry: import("@/lib/corporations/rules/monopolyChargeReceipts").MonopolyChargeTotals;
   politicalMediaMarketEnabled: boolean;
   politicalMediaOrders: PoliticalMediaOrderForClearing[];
   plannedPoliticalMediaOrders: Map<string, PoliticalMediaSettlementPlan>;
@@ -559,6 +561,7 @@ async function runCorporationTurnSideEffectsWork(
 ) {
   const {
     db,
+    monopolyChargeByCountry,
     funded,
     marketGovernorConfig,
     phaseStartedAt,
@@ -964,6 +967,14 @@ async function runCorporationTurnSideEffectsWork(
               treasuryContext
             );
             mark("operatingCashSettlement");
+            await settleMonopolyChargeReceipts(
+              db,
+              monopolyChargeByCountry,
+              turn ?? gameState?.currentTurn ?? 1,
+              now,
+              treasuryContext
+            );
+            mark("monopolyChargeReceipts");
           }
         },
       });

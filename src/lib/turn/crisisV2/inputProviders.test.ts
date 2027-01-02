@@ -7,8 +7,11 @@ import {
   gdpGrowthProvider,
   bondYieldPressureProvider,
   growthGapProvider,
+  layoffGapProvider,
+  marketFallGapProvider,
   policyRateGapProvider,
   safetyNetGapProvider,
+  shortageGapProvider,
   unemploymentGapProvider,
   unrestGapProvider,
 } from "./inputProviders";
@@ -38,6 +41,53 @@ function makeCtx(
 }
 
 describe("crisis input providers", () => {
+  it("reads each country's fall from its recent stock index high", async () => {
+    const cap = (marketIndex: number) => ({ nyse: { marketIndex, marketCap: marketIndex } });
+    const ctx = makeCtx({
+      marketCapHistory: [
+        { turn: 3, exchangeCaps: cap(1000) },
+        { turn: 5, exchangeCaps: cap(600) },
+      ],
+      federalBudget: [{ countryId: "US", gdp: 4000 }],
+      exchangeRates: [{ countryId: "US", rate: 2 }],
+    });
+    expect((await marketFallGapProvider.load(ctx)).get("US")).toBeCloseTo(20);
+  });
+
+  it("reads the climb in unemployment from the national history", async () => {
+    const ctx = makeCtx({
+      macroMetricsHistory: [
+        {
+          _id: "federal",
+          economic: {
+            unemploymentRate: [
+              { turn: 1, value: 4 },
+              { turn: 5, value: 9 },
+            ],
+          },
+        },
+      ],
+    });
+    expect((await layoffGapProvider.load(ctx)).get("US")).toBe(3);
+  });
+
+  it("reads the worst-supplied essential from the funded market book", async () => {
+    const aggregate = (pipeline: unknown[]) => {
+      expect(JSON.stringify(pipeline)).toContain("epoch:5");
+      return {
+        toArray: async () => [
+          { countryId: "US", requested: 100, spillover: 0, filled: 95 },
+          { countryId: "US", requested: 100, spillover: 0, filled: 50 },
+        ],
+      };
+    };
+    const db = {
+      collection: () => ({ aggregate, findOne: async () => ({ worldEpochId: "epoch" }) }),
+    };
+    const ctx = { ...makeCtx({}), db: db as never };
+    expect((await shortageGapProvider.load(ctx)).get("US")).toBe(40);
+  });
+
   it("shares rate and state reads within one provider context", async () => {
     const reads: string[] = [];
     const bank = { countryId: "US", primeRate: 4 };

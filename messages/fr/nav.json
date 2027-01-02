@@ -369,6 +369,7 @@
       "regionalApproval": "Approbation régionale {value}%",
       "nationalApproval": "Approbation Westminster {value}%",
       "inflation": "Inflation {country} {value}%",
+      "regionalEconomy": "Chômage {value} points par rapport à la moyenne ({country})",
       "recovery": "Retour de base vers {value}",
       "net": "Dérive nette prochain tour",
       "loading": "Chargement des données…",

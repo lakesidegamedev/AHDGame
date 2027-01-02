@@ -11,13 +11,12 @@
  * to the issuer's country currency before touching these fields.
  */
 import type { Db } from "mongodb";
-import type { CreditRating, FederalBudget, DebtCeilingCrisis } from "@/lib/db/types/budget";
+import type { CreditRating, FederalBudget } from "@/lib/db/types/budget";
 import { effectiveBorrowingLimit } from "@/lib/budget/borrowingLimit";
 import {
   sovereignStockAnnualService,
   type SovereignCouponBook,
 } from "@/lib/budget/rules/sovereignDebtService";
-import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import type { DebtTrajectory } from "@/lib/budget/rules/sovereignDebtSustainability";
 import {
@@ -117,49 +116,4 @@ export async function processAnnualDebt(
     debtTrajectory: rate.path.trajectory,
     ceilingExceeded,
   };
-}
-
-export async function triggerDebtCeilingCrisis(db: Db, fiscalYear: number): Promise<void> {
-  await gameStateCollection<DebtCeilingCrisis>(db).updateOne(
-    { _id: "debt_ceiling_crisis" },
-    {
-      $set: {
-        active: true,
-        triggeredAt: new Date(),
-        triggeredYear: fiscalYear,
-        turnsElapsed: 0,
-        resolved: false,
-      },
-    },
-    { upsert: true }
-  );
-}
-
-export async function resolveDebtCeilingCrisis(db: Db): Promise<void> {
-  await gameStateCollection<DebtCeilingCrisis>(db).updateOne(
-    { _id: "debt_ceiling_crisis" },
-    {
-      $set: {
-        active: false,
-        resolved: true,
-        resolvedAt: new Date(),
-      },
-    }
-  );
-}
-
-export async function checkDebtCeilingCrisis(db: Db): Promise<DebtCeilingCrisis | null> {
-  return gameStateCollection<DebtCeilingCrisis>(db).findOne({
-    _id: "debt_ceiling_crisis",
-    active: true,
-  });
-}
-
-export async function incrementCrisisTurns(db: Db): Promise<number> {
-  const result = await gameStateCollection<DebtCeilingCrisis>(db).findOneAndUpdate(
-    { _id: "debt_ceiling_crisis", active: true },
-    { $inc: { turnsElapsed: 1 } },
-    { returnDocument: "after" }
-  );
-  return result?.turnsElapsed || 0;
 }

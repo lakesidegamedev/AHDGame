@@ -271,7 +271,8 @@ export function settlePoliticalAdMarket(args: {
     args.orders,
     sellers,
     statesWithOutlets,
-    fallbackEligibleStates
+    fallbackEligibleStates,
+    new Set(args.fallbackTreasuryByCountry?.keys())
   );
   const settlementPlans = allocations.map((allocation) => ({
     orderId: allocation.orderId,

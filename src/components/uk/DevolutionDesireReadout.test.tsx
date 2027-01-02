@@ -23,13 +23,19 @@ it.each([
             trend: 0,
             policy: "pro",
             westminsterPolicy: "anti",
-            inputs: { regionalApproval: 50, nationalApproval: 50, inflationPercent: 2 },
+            inputs: {
+              regionalApproval: 50,
+              nationalApproval: 50,
+              inflationPercent: 2,
+              unemploymentGap: 0,
+            },
             drivers: {
               policy: 0,
               westminsterPolicy: 0,
               regionalApproval: 0,
               nationalApproval: 0,
               inflation: 0,
+              regionalEconomy: 0,
               meanReversion: 0,
             },
             delta: 0,
@@ -43,6 +49,9 @@ it.each([
     expect(screen.getByRole("heading", { name: `${regional} stance` })).toBeTruthy();
     expect(screen.getByText(`${national} approval 50.0%`)).toBeTruthy();
     expect(screen.getByText(`${country} inflation 2.0%`)).toBeTruthy();
+    expect(
+      screen.getByText(`Unemployment +0.0 points against the ${country} average`)
+    ).toBeTruthy();
     expect(screen.getByText(`consent from ${consentBody}`, { exact: false })).toBeTruthy();
   }
 );

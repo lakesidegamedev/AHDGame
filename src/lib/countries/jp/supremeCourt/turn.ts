@@ -2,6 +2,8 @@ import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { getFullSimulationCountryIds } from "@/lib/country/countryTier";
 import { syncFederalBudgetSpending } from "@/lib/budget/spending";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { vacateEnactedLaws } from "@/lib/budget/enactedLaws";
+import type { EnactedLaw } from "@/lib/db/types/budget";
 import { enactedLawsCollection } from "@/lib/db/repositories/enactedLaws";
 import { japanSupremeCourtCollection } from "@/lib/db/repositories/japanSupremeCourt";
 import { ministerialOrdersCollection } from "@/lib/db/repositories/ministerialOrders";
@@ -44,7 +46,16 @@ export async function resolveJapanCourtTurn(db: Db, currentTurn: number, now: Da
             ...japanReviewableLaws,
             _id: { $in: due.filter((row) => row.targetKind === "law").map((row) => row.targetId) },
           },
-          { projection: { _id: 1 } }
+          {
+            projection: {
+              _id: 1,
+              billId: 1,
+              countryId: 1,
+              scope: 1,
+              stateId: 1,
+              legislationTypeId: 1,
+            },
+          }
         )
         .toArray(),
       ministerialOrdersCollection(db)
@@ -60,9 +71,9 @@ export async function resolveJapanCourtTurn(db: Db, currentTurn: number, now: Da
         .toArray(),
     ]);
     const eligibleJudges = new Set(eligible.map(({ _id }) => _id.toHexString()));
-    const laws = new Set(activeLaws.map(({ _id }) => _id.toHexString()));
+    const laws = new Map(activeLaws.map((law) => [law._id.toHexString(), law]));
     const orders = new Map(activeOrders.map((row) => [row._id.toHexString(), row]));
-    const vacatedLaws = [];
+    const vacatedLaws: EnactedLaw[] = [];
     const vacatedOrders = [];
     const rulings: AnyBulkWriteOperation<JapanCourtCase>[] = [];
     for (const appeal of due) {
@@ -86,8 +97,10 @@ export async function resolveJapanCourtTurn(db: Db, currentTurn: number, now: Da
         });
         judgment = japanCourtVerdict(votes);
         if (judgment.judgment === "vacated") {
-          if (appeal.targetKind === "law") vacatedLaws.push(appeal.targetId);
-          else vacatedOrders.push(appeal.targetId);
+          const law = laws.get(target);
+          if (appeal.targetKind === "law") {
+            if (law) vacatedLaws.push(law);
+          } else vacatedOrders.push(appeal.targetId);
         }
       }
       rulings.push({
@@ -100,10 +113,7 @@ export async function resolveJapanCourtTurn(db: Db, currentTurn: number, now: Da
       });
     }
     if (vacatedLaws.length) {
-      await enactedLawsCollection(db).updateMany(
-        { ...japanReviewableLaws, _id: { $in: vacatedLaws } },
-        { $set: { repealedAt: now } }
-      );
+      await vacateEnactedLaws(db, vacatedLaws, currentTurn, now);
       await syncFederalBudgetSpending(db, JAPAN_COURT_COUNTRY);
     }
     if (vacatedOrders.length)

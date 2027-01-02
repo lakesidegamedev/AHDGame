@@ -1801,6 +1801,7 @@
       "summaryGovernance": "Governance",
       "summaryEffShort": "Eff. {score}/100",
       "summaryReputation": "Reputazione {score}/100",
+      "summaryScandals": "{count, plural, one {# scandalo recente} other {# scandali recenti}}",
       "summaryAudit": "Revisione",
       "summaryFindingsNone": "Nessun rilievo",
       "summaryFindings": "{count, plural, one {# rilievo} other {# rilievi}}",
