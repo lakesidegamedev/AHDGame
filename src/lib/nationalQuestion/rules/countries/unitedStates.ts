@@ -1,5 +1,5 @@
 import type { QuestionChapterDef } from "@/lib/nationalQuestion/rules/chapters";
-import { UNITED_STATES_OPENINGS } from "./nationalQuestionOpenings";
+import { UNITED_STATES_OPENINGS } from "@/lib/countries/us/nationalQuestionOpenings";
 
 export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
   {

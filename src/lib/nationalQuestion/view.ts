@@ -8,7 +8,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { isSittingLeader } from "@/lib/governorOffice/isSittingLeader";
-import { EUROPEAN_TREATY_NAMES } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
+import { EUROPEAN_TREATY_NAMES } from "./rules/chapters";
 import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";
 import { questionYear } from "./nationalQuestion";
 import { readQuestionInputs, type OfficeHolder } from "./reading";

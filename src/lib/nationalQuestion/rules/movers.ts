@@ -1,5 +1,5 @@
 /** What pulls the question this turn, and what the country feels because of it. */
-import type { EuropeanTreatyId } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
+import type { EuropeanTreatyId } from "./chapters";
 import {
   heldTraits,
   lawAtLevel,

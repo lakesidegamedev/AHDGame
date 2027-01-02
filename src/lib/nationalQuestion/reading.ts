@@ -10,11 +10,6 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import type { GovernmentType } from "@/lib/constants/countriesCore";
-import { loadIntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
-import {
-  EUROPEAN_TREATY_IDS,
-  treatyMembers,
-} from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
 import { getLaw } from "@/lib/politicalLegislation/catalog";
 import { NATIONAL_QUESTIONS } from "./rules/catalog";
 import type { CountryReading } from "./rules/movers";
@@ -47,7 +42,7 @@ export async function readQuestionInputs(
 ): Promise<Map<CountryId, QuestionReading>> {
   const ids = countries.map((country) => country.id);
   const lawIds = [...new Set(ids.flatMap(lawIdsOf))];
-  const [policies, settings, members, formations, presidents, integration] = await Promise.all([
+  const [policies, settings, members, formations, presidents] = await Promise.all([
     statePoliciesCollection(db)
       .find(
         { scope: "national", legislationTypeId: { $in: lawIds } },
@@ -75,7 +70,6 @@ export async function readQuestionInputs(
         { projection: { countryId: 1, characterId: 1, nppId: 1, characterName: 1 } }
       )
       .toArray(),
-    loadIntegrationLadder(db),
   ]);
   const levels = new Map(policies.map((row) => [row.legislationTypeId, row.policyOptionIndex]));
 
@@ -113,11 +107,7 @@ export async function readQuestionInputs(
         {
           lawLevels,
           ministerSettings,
-          treaties: integration
-            ? EUROPEAN_TREATY_IDS.filter((treaty) =>
-                treatyMembers(integration.ladder, treaty).includes(id)
-              )
-            : [],
+          treaties: [], // Populated once European treaties ship in 1.26.1.
           leader:
             governmentType === "presidential"
               ? presidentOf(presidents.find((row) => row.countryId === id))

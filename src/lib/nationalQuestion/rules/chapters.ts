@@ -9,7 +9,37 @@
  * (majorities, debt, prices, wars, treaties) or a real outcome it may avoid;
  * `basis` records the history relied on.
  */
-import type { EuropeanTreatyId } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
+/** Treaty IDs pulled by European integration once 1.26.1 ships. */
+export type EuropeanTreatyId =
+  | "coal_steel"
+  | "defence_community"
+  | "political_community"
+  | "economic_community"
+  | "customs_union"
+  | "monetary_system"
+  | "single_market"
+  | "common_currency"
+  | "federal_constitution"
+  | "mutual_assistance"
+  | "joint_planning"
+  | "economic_union"
+  | "socialist_commonwealth";
+
+export const EUROPEAN_TREATY_NAMES: Readonly<Record<EuropeanTreatyId, string>> = {
+  coal_steel: "Coal and Steel Community",
+  defence_community: "Defence Community",
+  political_community: "Political Community",
+  economic_community: "Economic Community",
+  customs_union: "Customs Union",
+  monetary_system: "Monetary System",
+  single_market: "Single Market",
+  common_currency: "Common Currency",
+  federal_constitution: "Federal Constitution",
+  mutual_assistance: "Mutual Assistance Treaties",
+  joint_planning: "Joint Planning Agreement",
+  economic_union: "Socialist Economic Union",
+  socialist_commonwealth: "Socialist Commonwealth",
+};
 import {
   ZONE_STRENGTH,
   questionSide,
