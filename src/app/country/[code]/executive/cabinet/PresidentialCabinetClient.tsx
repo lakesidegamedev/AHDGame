@@ -58,6 +58,7 @@ export default function PresidentialCabinetClient({ countryId }: { countryId: Co
     );
   }
 
+  const noSenateVote = data.senateConfirmsCabinet === false;
   const staffCount = data.positions.filter(
     (position) => position.member && position.appointedWithoutConfirmation
   ).length;
@@ -78,7 +79,7 @@ export default function PresidentialCabinetClient({ countryId }: { countryId: Co
           </Link>
           <span className="text-muted">-</span>
           <Link href={senateLink} className="text-muted transition-colors hover:text-foreground">
-            Senate confirmations
+            {noSenateVote ? "Parliament" : "Senate confirmations"}
           </Link>
         </nav>
 
@@ -116,7 +117,9 @@ export default function PresidentialCabinetClient({ countryId }: { countryId: Co
                 </span>
               </span>
               <span className="whitespace-nowrap text-body-sm text-muted">
-                {confirmedCount} confirmed · {actingCount} acting · {staffCount} staff
+                {noSenateVote
+                  ? `${staffCount} appointed`
+                  : `${confirmedCount} confirmed · ${actingCount} acting · ${staffCount} staff`}
               </span>
             </div>
             <div className="flex min-w-[140px] flex-col px-5 py-3">
@@ -148,21 +151,31 @@ export default function PresidentialCabinetClient({ countryId }: { countryId: Co
             <section className="grid gap-3 md:grid-cols-3">
               <div className="rounded-xl border border-card-border bg-card p-4 shadow-card">
                 <div className="text-body-sm font-semibold uppercase tracking-wider text-muted">
-                  Senate confirmation
+                  {noSenateVote ? "Direct appointment" : "Senate confirmation"}
                 </div>
                 <p className="mt-1.5 text-body-sm leading-relaxed text-muted">
-                  Principal officers lead executive departments and follow the Vice President in the
-                  line of succession.
-                  {countryHasFeature("usUi", countryId) && data.isPresident && (
+                  {noSenateVote ? (
                     <>
-                      {" "}
-                      Non-player senators back their own party&apos;s nominees and may cross over
-                      for another party.
+                      This country&apos;s upper chamber is not an elected house, so the President
+                      appoints ministers directly. Appointees take office at the next turn.
+                    </>
+                  ) : (
+                    <>
+                      Principal officers lead executive departments and follow the Vice President
+                      in the line of succession.
+                      {countryHasFeature("usUi", countryId) && data.isPresident && (
+                        <>
+                          {" "}
+                          Non-player senators back their own party&apos;s nominees and may cross
+                          over for another party.
+                        </>
+                      )}
                     </>
                   )}
                 </p>
               </div>
-              {data.positions.some((position) => position.appointedWithoutConfirmation) && (
+              {!noSenateVote &&
+                data.positions.some((position) => position.appointedWithoutConfirmation) && (
                 <div className="rounded-xl border border-card-border bg-card p-4 shadow-card">
                   <div className="text-body-sm font-semibold uppercase tracking-wider text-muted">
                     Direct staff seats
@@ -197,7 +210,7 @@ export default function PresidentialCabinetClient({ countryId }: { countryId: Co
                   href={senateLink}
                   className="rounded-md border border-card-border px-2.5 py-1 text-body-sm font-medium text-muted transition-colors hover:text-foreground"
                 >
-                  Open Senate
+                  {noSenateVote ? "Open Parliament" : "Open Senate"}
                 </Link>
               }
             />

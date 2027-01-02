@@ -14,6 +14,7 @@ import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { getCabinetPositionById } from "@/lib/constants";
 import { isDirectAppointmentSeat } from "@/lib/constants/cabinetMechanics";
+import { senateConfirmsCabinet } from "@/lib/cabinet/actingEligibility";
 import { didPass } from "@/lib/billLifecycleHelpers";
 import {
   loadNominationTurnPreloads,
@@ -398,8 +399,11 @@ async function resolveExpiredCabinetNominations(
     const reTally = tallies.get(nom._id.toString())!;
     const isVpNomination = nom.positionId === "vicePresident";
 
+    const nominationCountry = (nom.countryId ?? "US") as CountryId;
     const directAppointment =
-      !isVpNomination && isDirectAppointmentSeat(nom.countryId ?? "US", nom.positionId);
+      !isVpNomination &&
+      (isDirectAppointmentSeat(nominationCountry, nom.positionId) ||
+        !senateConfirmsCabinet(nominationCountry));
 
     let passed: boolean;
     if (directAppointment) {
