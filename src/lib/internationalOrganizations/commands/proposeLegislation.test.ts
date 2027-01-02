@@ -83,6 +83,28 @@ describe("proposeOrganizationLegislation — sanctions + category gate", () => {
     expect(inserted).toHaveLength(0);
   });
 
+  it("lets a forum embargo arms to one of its own members, as weapons-only sanctions", async () => {
+    vi.mocked(loadOrganizationDefWithPowers).mockResolvedValue({
+      shortName: "UN",
+      category: "political",
+    } as never);
+    vi.mocked(getMembers).mockResolvedValue(["DE", "BR"]);
+    const { db, inserted } = dbCapturingLegislation();
+    const res = await proposeOrganizationLegislation({
+      db,
+      countryId: "DE",
+      orgId: "UN",
+      actor,
+      input: { type: "arms_embargo", targetCountryId: "BR" },
+    });
+    expect(res.ok).toBe(true);
+    expect(inserted[0]).toMatchObject({
+      type: "sanctions",
+      sanctionsTargetCountryId: "BR",
+      sanctionsCommodity: "ordnance",
+    });
+  });
+
   it("a political org cannot table sanctions (not in its category powers)", async () => {
     vi.mocked(loadOrganizationDefWithPowers).mockResolvedValue({
       shortName: "UN",

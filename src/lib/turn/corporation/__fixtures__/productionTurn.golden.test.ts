@@ -279,6 +279,13 @@ describe("corporation turn golden capture", () => {
     for (const op of result.sectorOps) {
       if (op.updateOne.update.$set) delete op.updateOne.update.$set.corporateTaxAssessment;
     }
+    for (const op of result.corpOps) {
+      if (!("updateOne" in op)) continue;
+      const set = (op.updateOne.update as { $set?: Record<string, unknown> }).$set;
+      // Neutral in a world with no national science standing.
+      expect(set?.researchClimateFactor).toBe(1);
+      delete set?.researchClimateFactor;
+    }
     expect(captureTurn(result as Parameters<typeof captureTurn>[0]).sha256).toBe(
       "86e8d2e189186d2b02bad6035ba063b98d5e2662c1849cbd359428bd9b3db972"
     );

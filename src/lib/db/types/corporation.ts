@@ -816,6 +816,8 @@ export interface Corporation {
   managementOverheadPp?: number;
   /** Size-weighted site slots the sprawl penalty was charged on last turn. Written by the turn. */
   sprawlSlots?: number;
+  /** How far research money went last turn, from home-country science (researchClimate rules). */
+  researchClimateFactor?: number;
   /** Whether the CEO position is currently vacant (resigned or no CEO accepted yet) */
   ceoVacant?: boolean;
   /** Turn when the CEO position became vacant (for display in admin UI) */

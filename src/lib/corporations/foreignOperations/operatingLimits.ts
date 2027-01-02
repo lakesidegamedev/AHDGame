@@ -1,5 +1,6 @@
 import type { Db, ObjectId, WithId } from "mongodb";
 import { foreignOperationsRestrictionsCollection } from "@/lib/db/repositories/foreignOperationsRestrictions";
+import { loadFullEmbargoPairs } from "@/lib/trade/queries/fullEmbargoPairs";
 import { licenceCapacityPhases } from "../rules/foreignOperatingLicense";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import type { Bill, CorporateOperatingLimitProvision } from "@/lib/db/types/legislation";
@@ -9,6 +10,8 @@ import type { CountryId } from "@/lib/constants/countriesCore";
 import {
   CORPORATE_OPERATING_LIMIT_PERCENT,
   CORPORATE_OPERATING_LIMIT_TURNS,
+  SANCTIONED_PLANT_CAPACITY_PERCENT,
+  SANCTIONED_PLANT_GRACE_TURNS,
   operatingLimitForSite,
   type CorporateOperatingLimit,
 } from "../rules/corporateOperatingLimits";
@@ -24,7 +27,7 @@ type OperatingLimitBill = WithId<
   Pick<Bill, "countryId" | "corporateOperatingLimitStartsTurn" | "provisions">
 >;
 
-/** Limits from signed laws and ministers' licence actions, for every host or just one. */
+/** Limits from signed laws, ministers' licence actions and full sanctions, for every host or just one. */
 export async function loadCorporateOperatingLimits(
   db: Db,
   turn: number,
@@ -52,8 +55,27 @@ export async function loadCorporateOperatingLimits(
       { projection: { countryId: 1, corporateOperatingLimitStartsTurn: 1, provisions: 1 } }
     )
     .toArray();
-  const [bills, licences] = await Promise.all([billsRead, licencesRead]);
+  const [bills, licences, sanctioned] = await Promise.all([
+    billsRead,
+    licencesRead,
+    loadFullEmbargoPairs(db, turn),
+  ]);
   const limits: CorporateOperatingLimit[] = [];
+  for (const { countries, sinceTurn } of sanctioned) {
+    const startsTurn = sinceTurn + SANCTIONED_PLANT_GRACE_TURNS;
+    if (startsTurn > turn) continue;
+    for (const [host, headquarters] of [countries, [countries[1], countries[0]]]) {
+      if (hostCountryId && host !== hostCountryId) continue;
+      limits.push({
+        headquartersCountryId: headquarters,
+        hostCountryId: host,
+        capacityPercent: SANCTIONED_PLANT_CAPACITY_PERCENT,
+        startsTurn,
+        // The pair is re-read every turn, so the limit lasts as long as the sanctions.
+        expiresTurn: turn + 1,
+      });
+    }
+  }
   for (const licence of licences) {
     for (const phase of licenceCapacityPhases(licence.action!, licence.createdTurn)) {
       if (phase.startsTurn > turn || phase.expiresTurn <= turn) continue;
@@ -97,7 +119,15 @@ export function applyCorporateOperatingLimits(
   if (limits.length === 0) return undefined;
   const limitsBySite = new Map<string, CorporateOperatingLimit>();
   const byCorporation = new Map<string, CorporateOperatingLimit[]>();
+  const byHeadquarters = new Map<string, CorporateOperatingLimit[]>();
   for (const limit of limits) {
+    if (limit.corporationId == null) {
+      byHeadquarters.set(limit.headquartersCountryId, [
+        ...(byHeadquarters.get(limit.headquartersCountryId) ?? []),
+        limit,
+      ]);
+      continue;
+    }
     const matching = byCorporation.get(limit.corporationId);
     if (matching) matching.push(limit);
     else byCorporation.set(limit.corporationId, [limit]);
@@ -105,6 +135,8 @@ export function applyCorporateOperatingLimits(
   const headquarters = new Map<string, string>();
   for (const corporation of corporations) {
     const id = corporation._id.toHexString();
+    const sanctioned = byHeadquarters.get(corporation.countryId);
+    if (sanctioned) byCorporation.set(id, [...(byCorporation.get(id) ?? []), ...sanctioned]);
     if (byCorporation.has(id)) headquarters.set(id, corporation.countryId);
   }
   for (const sector of sites) {

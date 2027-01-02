@@ -165,7 +165,9 @@ export async function runStockRetailTurn(input: {
       const corpId = s.corporationId.toString();
       const sectorId = s._id.toString();
       const limit = input.operatingLimitsBySite?.get(sectorId);
-      const operatingCap = limit?.corporationId === corpId ? limit.capacityPercent / 100 : 1;
+      // A sanctions limit names a country rather than a company.
+      const applies = limit != null && (limit.corporationId ?? corpId) === corpId;
+      const operatingCap = applies ? limit.capacityPercent / 100 : 1;
       const activeFrac = Math.min(operatingCap, activeCapacityFraction(s));
       return {
         sectorId,

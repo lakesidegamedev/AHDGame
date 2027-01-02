@@ -151,6 +151,8 @@ export interface CorporationLookups {
     string,
     { corporateLocal: number; sovereignLocal: number }
   >;
+  /** How far research money goes, by home country (rules/researchClimate). */
+  researchClimateByCountry?: Map<string, number>;
   /**
    * SP4 §4a: per-region political margin overlays for LAW_COUNTRY_IDS regions
    * (marginAdapter.buildPoliticalBaseModifiers over each politicalMetrics doc).

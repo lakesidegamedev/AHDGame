@@ -1,20 +1,26 @@
 import type { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
+/** Statements a member can make in an organisation's name straight away. */
 export const ORG_ACTION_KINDS = [
   "peacekeeping_mission",
-  "arms_embargo",
-  "financial_sanctions",
   "ceasefire_demand",
   "joint_exercise",
+] as const;
+
+/** Measures with real effects on another country, so the members vote on them. */
+export const ORG_VOTED_ACTION_KINDS = [
+  "arms_embargo",
+  "financial_sanctions",
   "suspend_member",
-  "expel_member",
 ] as const;
 
 export type OrgActionKind = (typeof ORG_ACTION_KINDS)[number];
+export type OrgVotedActionKind = (typeof ORG_VOTED_ACTION_KINDS)[number];
 
-export type OrgComplianceStage =
-  "compliant" | "infringement_notice" | "aid_freeze" | "voting_suspended" | "expulsion_eligible";
+export function isVotedOrgAction(kind: string): kind is OrgVotedActionKind {
+  return (ORG_VOTED_ACTION_KINDS as readonly string[]).includes(kind);
+}
 
 export interface OrgVoteSpeechDoc {
   _id: ObjectId;
@@ -80,10 +86,10 @@ export interface OrgComplianceDoc {
   _id: string; // `${orgId}:${countryId}`
   organizationId: string;
   countryId: CountryId;
-  stage: OrgComplianceStage;
-  strikes: number;
-  reasons: string[];
-  waiverUntilTurn: number | null;
+  stage: "voting_suspended";
+  reason: string;
+  /** Turn the member gets its vote back. */
+  untilTurn: number;
   updatedTurn: number;
   updatedAt: Date;
 }

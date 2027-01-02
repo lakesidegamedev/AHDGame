@@ -5,6 +5,8 @@ export type PoliticalGroupKind = "player" | "established" | "party" | "union";
 
 export type PoliticalLedgerEntryType =
   | "contribution"
+  /** Money a party or union gives its own PAC. */
+  | "sponsor_gift"
   | "npp_affiliate_income"
   | "disbursement"
   | "ad_spend"
@@ -12,7 +14,9 @@ export type PoliticalLedgerEntryType =
   | "sway_payment"
   | "sway_refund"
   | "sway_forfeited"
-  | "audit_fine";
+  | "audit_fine"
+  /** A fine handed back after the Supreme Court quashed the audit. */
+  | "audit_refund";
 
 export interface PoliticalGroup {
   _id: ObjectId;
@@ -31,6 +35,8 @@ export interface PoliticalGroup {
   disbursementPct: number;
   scrutiny: number;
   restrictedUntilTurn?: number | null;
+  /** The audit behind the current spending freeze. A court can quash it. */
+  lastAudit?: { turn: number; fineAmount: number } | null;
   unallocatedReceipts: number;
   raceSpend?: Record<string, number>;
   billSpend?: Record<string, number>;
@@ -73,7 +79,7 @@ export interface PoliticalGroupLedgerEntry {
   type: PoliticalLedgerEntryType;
   direction: "credit" | "debit";
   amount: number;
-  actorKind?: "character" | "corporation" | "npp" | "system";
+  actorKind?: "character" | "corporation" | "npp" | "party" | "union" | "system";
   actorId?: ObjectId | string;
   actorName?: string;
   targetKind?: "character" | "npp" | "candidate" | "bill_stage" | "election";

@@ -107,6 +107,35 @@ export function foldCasualtiesByCountry(sides: (ReportSides | null)[]): Record<s
   return out;
 }
 
+/**
+ * Battle dead per country for the turns after `afterTurn`, up to and including
+ * `throughTurn`. Each row is one report, so a caller can still tell the turns apart.
+ */
+export async function listBattleDead(
+  db: Db,
+  afterTurn: number,
+  throughTurn: number
+): Promise<{ turn: number; deadByCountry: Record<string, number> }[]> {
+  const side = (name: "attacker" | "defender") => ({
+    [`result.${name}.country`]: 1,
+    [`result.${name}.power`]: 1,
+    [`result.${name}.loss`]: 1,
+    [`result.${name}.contingents`]: 1,
+  });
+  const reports = await getBattleReportsCollection(db)
+    .find(
+      { turn: { $gt: afterTurn, $lte: throughTurn }, result: { $ne: null } },
+      { projection: { turn: 1, ...side("attacker"), ...side("defender") } }
+    )
+    .toArray();
+  return reports.map(({ turn, result }) => ({
+    turn,
+    deadByCountry: foldCasualtiesByCountry([
+      result && { att: result.attacker, def: result.defender },
+    ]),
+  }));
+}
+
 /** One front's cumulative record, counted across EVERY report ever filed there. */
 export interface TheaterRecord {
   /** Dead per belligerent country. Public — casualty totals are in the record. */

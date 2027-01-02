@@ -10,7 +10,7 @@ import type {
 import { TRADE_EMBARGO_MAX_DURATION_TURNS } from "@/lib/trade/constants";
 import { DIPLOMATIC_THREAD_INTENTS, ULTIMATUM_CONSEQUENCES } from "@/lib/db/types/diplomacy";
 import { LEND_LEASE_PURPOSES } from "@/lib/diplomacy/rules/lendLease";
-import { ORG_ACTION_KINDS } from "@/lib/db/types/orgEnhancements";
+import { ORG_ACTION_KINDS, ORG_VOTED_ACTION_KINDS } from "@/lib/db/types/orgEnhancements";
 import {
   DIPLOMATIC_NOTE_KINDS,
   MAX_DIPLOMATIC_NOTE_TTL_TURNS,
@@ -185,7 +185,7 @@ export const antagonistActionSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("org_enforcement_action"),
     organizationId: z.string().trim().min(1),
-    kind: z.enum(ORG_ACTION_KINDS),
+    kind: z.enum([...ORG_ACTION_KINDS, ...ORG_VOTED_ACTION_KINDS]),
     title: z.string().trim().min(3).max(140),
     rationale: z.string().trim().min(3).max(600),
     targetCountryId: countryCodeSchema.optional(),

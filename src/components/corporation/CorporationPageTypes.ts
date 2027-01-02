@@ -309,6 +309,8 @@ export interface CorporationDetail {
   managementOverheadPp?: number;
   /** Size-weighted site slots sprawl was charged on last turn. */
   sprawlSlots?: number;
+  /** How far research money goes thanks to home-country science; 1 means no bonus. */
+  researchClimateFactor?: number;
   /** Industries with at least one site that is not cold-stowed. */
   activeIndustryCount?: number;
   /** This world gives single-industry corporations a running cost credit. */

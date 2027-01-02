@@ -16,7 +16,7 @@ it.each([false, true])(
     f.memory.seed("gameConfig", [{ _id: "default", campaignEraPriceLevelEnabled: false }]);
     f.memory.seed("exchangeRates", [{ _id: "US", currencyCode: "USD", baseRate: 1 }]);
     f.memory.seed("campaigns", [
-      { _id: campaign, funds: 100000, status: "active", totalFundsSpent: 0, spendThisTurn: 0 },
+      { _id: campaign, funds: 100000, status: "active", totalFundsSpent: 0 },
     ]);
     f.memory.seed("elections", [
       { _id: election, countryId: "US", electionType: "president", status: "active" },

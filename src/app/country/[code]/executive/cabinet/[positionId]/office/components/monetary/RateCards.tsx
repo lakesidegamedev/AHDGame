@@ -42,7 +42,7 @@ export function RateCards({ m }: { m: MonetaryView }) {
         </div>
         <p className="mt-2 text-body-sm text-muted">
           {belowBaseline
-            ? `Confidence ${m.investorConfidence?.toFixed(0)} / ${m.confidenceBaseline} — a Debt Management Operation can lower the premium.`
+            ? `Confidence ${m.investorConfidence?.toFixed(0)} / ${m.confidenceBaseline} — weak investor mood in your regions, a distrusted central bank or takeovers of companies lower it. A Debt Management Operation can lower the premium.`
             : "Premium already 0 — an operation would not lower your rate."}
         </p>
       </MonetaryCard>

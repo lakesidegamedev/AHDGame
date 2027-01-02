@@ -12,6 +12,12 @@ import {
   planRefugeeReceptions,
   servingCohortsForReception,
 } from "@/lib/livingConflict/rules/refugeeReception";
+import { listBattleDead } from "@/lib/db/collections/battleReports";
+import {
+  battleDeathsCountedThrough,
+  planBattleDeaths,
+  uncountedBattleDead,
+} from "./rules/battleDeaths";
 import { pandemicMortality } from "@/lib/livingConflict/rules/pandemic";
 import type { Db } from "mongodb";
 import type { State } from "@/lib/db/types/state";
@@ -982,6 +988,37 @@ export async function runDemographicFlows(
     const work = workById.get(region.regionId)!;
     work.vector = region.vector;
     work.flows.netMigration += receptions.netByRegion[region.regionId] ?? 0;
+  }
+
+  // Battles are fought earlier in this same turn. Counting from each country's last
+  // population stamp charges every battle once, even when this step skips turns.
+  const sovereignOf = (regionId: string, fallback: string) =>
+    stateById.get(regionId)?.countryId ?? fallback;
+  const countedThrough = battleDeathsCountedThrough(
+    real.map((demo) => ({
+      countryId: sovereignOf(demo._id, demo.countryId),
+      stamp: (demo as typeof demo & StampedTarget).populationFlowStamp,
+    })),
+    turn,
+    worldEpochId
+  );
+  const battleDeaths = planBattleDeaths(
+    uncountedBattleDead(
+      await listBattleDead(db, Math.min(...countedThrough.values()), turn),
+      countedThrough,
+      turn
+    ),
+    preps.map((prep) => ({
+      regionId: prep.demo._id,
+      countryId: sovereignOf(prep.demo._id, prep.countryId),
+      vector: workById.get(prep.demo._id)!.vector,
+      sexEnabled: prep.conscriptionPolicy.sexEnabled,
+    }))
+  );
+  for (const [regionId, vector] of battleDeaths.vectors) {
+    const work = workById.get(regionId)!;
+    work.vector = vector;
+    work.flows.deaths += battleDeaths.deathsByRegion[regionId] ?? 0;
   }
 
   // ── Stage 2: per-country INTERNAL migration (cross-region, zero-sum, N1/F-B) ──

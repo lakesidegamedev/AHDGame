@@ -33,6 +33,7 @@ import { isDuplicateKeyError } from "@/lib/api/errors";
 import type { GameState } from "@/lib/db/types/gameState";
 
 import { enforcementApprovalModifier } from "@/lib/unions/enforcementCosts";
+import { marketPowerApprovalModifier } from "@/lib/corporations/rules/marketPowerApproval";
 import { computePriceStabilityApprovalModifier } from "@/lib/country/rules/priceStabilityApproval";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { supplyStatus } from "@/lib/appropriations/rules";
@@ -532,7 +533,11 @@ export interface ApprovalSnapshotWorldReads {
     string,
     Pick<
       FederalBudget,
-      "unionsBanned" | "unionEnforcementPosture" | "economicFactors" | "legislativeSupply"
+      | "unionsBanned"
+      | "unionEnforcementPosture"
+      | "economicFactors"
+      | "legislativeSupply"
+      | "marketPowerPressure"
     >[]
   >;
   regionalHistoryByCountry?: ReadonlyMap<string, StateApprovalHistory[]>;
@@ -852,12 +857,13 @@ async function snapshotApprovalHistoryInSession(
     ? world.unionBudgetsByCountry.get(countryId)?.[0]
     : await federalBudgetCollection(db).findOne(
         { countryId },
-        { projection: { unionsBanned: 1, unionEnforcementPosture: 1 } }
+        { projection: { unionsBanned: 1, unionEnforcementPosture: 1, marketPowerPressure: 1 } }
       );
   const unionEnforcementMod = enforcementApprovalModifier(
     unionBudget?.unionsBanned === true,
     unionBudget?.unionEnforcementPosture
   );
+  const marketPowerMod = marketPowerApprovalModifier(unionBudget?.marketPowerPressure);
   const priceStabilityMod =
     world?.consumerInflationExpectationsEnabled === true &&
     typeof unionBudget?.economicFactors?.inflationRate === "number"
@@ -944,6 +950,7 @@ async function snapshotApprovalHistoryInSession(
     ...bankFailureMods,
     ...(unionEnforcementMod ? [unionEnforcementMod] : []),
     ...(priceStabilityMod ? [priceStabilityMod] : []),
+    ...(marketPowerMod ? [marketPowerMod] : []),
     ...(pledgeDeliveryMod ? [pledgeDeliveryMod] : []),
     ...politicalEconomyMods,
     ...settlementMods,

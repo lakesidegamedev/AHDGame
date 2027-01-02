@@ -64,9 +64,10 @@ import {
 } from "@/lib/diplomacy/commands/diplomaticThreads";
 import { executeLendLeaseTransfer } from "@/lib/diplomacy/commands/lendLease";
 import type { LendLeasePurpose } from "@/lib/diplomacy/rules/lendLease";
-import type { OrgActionKind } from "@/lib/db/types/orgEnhancements";
+import { isVotedOrgAction } from "@/lib/db/types/orgEnhancements";
 import {
   enactOrgEnforcementAction,
+  tableOrgVotedAction,
   hostOrgSummit,
   proposeOrgAmendment,
   recordOrgVoteSpeech,
@@ -1244,22 +1245,31 @@ export async function executeAntagonistAction(
     const targetCountryId = isValidCountry(action.targetCountryId)
       ? action.targetCountryId
       : undefined;
-    const res = await enactOrgEnforcementAction(db, {
+    const shared = {
       organizationId: action.organizationId,
-      kind: action.kind as OrgActionKind,
       proposedByCountry: countryId,
       targetCountryId,
-      conflictId: action.conflictId,
       title: action.title,
       rationale: action.rationale,
-      durationTurns: action.durationTurns,
       actorId: head._id.toString(),
       actorName: head.name,
       currentTurn,
-      now,
-    });
-    acted = res.ok;
-    note = res.ok ? `Enacted ${action.kind} (${res.action._id.toString()}).` : res.error;
+    };
+    if (isVotedOrgAction(action.kind)) {
+      const res = await tableOrgVotedAction(db, { ...shared, kind: action.kind });
+      acted = res.ok;
+      note = res.ok ? `Put ${action.kind} to a vote (${res.legislationId}).` : res.error;
+    } else {
+      const res = await enactOrgEnforcementAction(db, {
+        ...shared,
+        kind: action.kind,
+        conflictId: action.conflictId,
+        durationTurns: action.durationTurns,
+        now,
+      });
+      acted = res.ok;
+      note = res.ok ? `Enacted ${action.kind} (${res.action._id.toString()}).` : res.error;
+    }
     executionStatus = acted ? "executed" : "rejected";
   } else if (action.type === "host_org_summit") {
     const attendees = (action.attendees ?? []).filter((c): c is CountryId => isValidCountry(c));

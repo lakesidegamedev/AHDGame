@@ -31,7 +31,51 @@ const listNames = new Set([
 type ShapeNode = { next: Map<number, ShapeNode>; id?: number };
 
 type SegmentReference = { segment: number; index: number };
-type EncodedList = SegmentReference & { json: string; byteLength: number };
+type EncodedList = SegmentReference & { json: string; byteLength: number; ascii: boolean };
+type ListContentEntry = { items: readonly string[]; encoded: EncodedList };
+
+const MAX_LIST_CONTENT_BUCKETS = 8192;
+const MAX_LIST_CONTENT_COLLISIONS = 8;
+const listContentCaches = new WeakMap<TableReferences, Map<string, ListContentEntry[]>>();
+
+function decimalLength(value: number): number {
+  const n = value;
+  if (n >= 0 && n < 10) return 1;
+  if (n >= 10 && n < 100) return 2;
+  if (n >= 100 && n < 1000) return 3;
+  if (n >= 1000 && n < 10000) return 4;
+  return String(n).length;
+}
+
+function getListContentCache(references: TableReferences): Map<string, ListContentEntry[]> {
+  let cache = listContentCaches.get(references);
+  if (!cache) {
+    cache = new Map();
+    listContentCaches.set(references, cache);
+  }
+  return cache;
+}
+
+function findMatchingList(
+  bucket: readonly ListContentEntry[],
+  value: readonly string[]
+): EncodedList | undefined {
+  const len = value.length;
+  for (let b = 0; b < bucket.length; b++) {
+    const candidate = bucket[b];
+    const items = candidate.items;
+    if (items.length !== len) continue;
+    let same = true;
+    for (let i = 0; i < len; i++) {
+      if (items[i] !== value[i]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return candidate.encoded;
+  }
+  return undefined;
+}
 
 // A route can recur in many dictionaries. Write its cached JSON directly
 // into the header so the reference table retains just one copy per list.
@@ -53,7 +97,7 @@ function receiptDictionaryHeader(
   for (let i = 0; i < lists.length; i++) {
     if (i > 0) header[offset++] = 44;
     const list = lists[i];
-    offset += header.write(list.json, offset, "utf8");
+    offset += header.write(list.json, offset, list.ascii ? "latin1" : "utf8");
   }
   offset += header.write(suffix, offset, "utf8");
   if (offset !== size) throw new Error("Producer receipt dictionary size mismatch");
@@ -114,6 +158,7 @@ function encodeBinaryTableSegment(
   const stringIds = new Map<string, number>();
   const lists: EncodedList[] = [];
   const listIds = new Map<string, number>();
+  const listContent = getListContentCache(references);
   const groups: Header["groups"] = [];
   const groupIds = new Map<string, number>();
   const rowShapes = new Uint32Array(end - start);
@@ -193,8 +238,23 @@ function encodeBinaryTableSegment(
         let cached = references.lists.get(value);
         if (!cached) {
           if (!value.every((cell) => typeof cell === "string")) return null;
-          const json = JSON.stringify(value);
-          cached = { json, byteLength: Buffer.byteLength(json), segment: 0, index: 0 };
+          const vLen = value.length;
+          const bucketKey = vLen === 0 ? "0" : `${vLen}\0${value[0]}\0${value[vLen - 1]}`;
+          const bucket = listContent.get(bucketKey);
+          const matched = bucket ? findMatchingList(bucket, value) : undefined;
+          if (matched) {
+            cached = matched;
+          } else {
+            const json = JSON.stringify(value);
+            const byteLength = Buffer.byteLength(json);
+            cached = { json, byteLength, ascii: byteLength === json.length, segment: 0, index: 0 };
+            if (bucket) {
+              if (bucket.length < MAX_LIST_CONTENT_COLLISIONS)
+                bucket.push({ items: value, encoded: cached });
+            } else if (listContent.size < MAX_LIST_CONTENT_BUCKETS) {
+              listContent.set(bucketKey, [{ items: value, encoded: cached }]);
+            }
+          }
           references.lists.set(value, cached);
         }
         if (cached.segment !== segment) {
@@ -252,8 +312,8 @@ function encodeBinaryTableSegment(
             headerEstimate +=
               '{"keys":["id",""],"id":,"amount":}'.length +
               limit.length +
-              String(groups[id].id).length +
-              String(cached.amount).length +
+              decimalLength(groups[id].id) +
+              decimalLength(cached.amount) +
               1;
             groupIds.set(cached.key, id);
           }
@@ -315,7 +375,7 @@ function encodeBinaryTableSegment(
         const shape = shapeScratch.slice(0, shapeLength);
         shapes.push(shape);
         headerEstimate += 3;
-        for (const column of shape) headerEstimate += String(column).length + 1;
+        for (const column of shape) headerEstimate += decimalLength(column) + 1;
       }
       shapeId = node.id;
     }
@@ -343,13 +403,9 @@ function encodeBinaryTableSegment(
       break;
     }
   }
-  const header = JSON.stringify({ columns, shapes, strings }).slice(0, -1);
-  const first = receiptDictionaryHeader(
-    `\0${header},"lists":[`,
-    lists,
-    `],"groups":${JSON.stringify(groups)}}`,
-    allocate
-  );
+  const prefix = `\0{"columns":${JSON.stringify(columns)},"shapes":${JSON.stringify(shapes)},"strings":${JSON.stringify(strings)},"lists":[`;
+  const suffix = `],"groups":${groups.length ? JSON.stringify(groups) : "[]"}}`;
+  const first = receiptDictionaryHeader(prefix, lists, suffix, allocate);
   const uintColumns: number[] = [];
   const floatColumns: number[] = [];
   columns.forEach(({ kind }, index) =>

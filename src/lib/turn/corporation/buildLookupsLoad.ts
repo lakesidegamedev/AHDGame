@@ -64,6 +64,7 @@ function timeInputRead<T>(name: string, promise: Promise<T>): Promise<T> {
 type CorporationTurnOmittedField =
   | "groupSupplyBasis"
   | "sprawlSlots"
+  | "researchClimateFactor"
   | "description"
   | "bankUnderwritingReceipts"
   | "editorialStance"

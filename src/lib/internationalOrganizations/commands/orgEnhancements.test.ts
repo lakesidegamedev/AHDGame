@@ -2,7 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
-const { createSystemNewsPostMock, logWireEventMock } = vi.hoisted(() => ({
+const {
+  createSystemNewsPostMock,
+  logWireEventMock,
+  isMemberMock,
+  budgetMock,
+  spendMock,
+  proposeMock,
+} = vi.hoisted(() => ({
+  isMemberMock: vi.fn(),
+  budgetMock: vi.fn(),
+  spendMock: vi.fn(),
+  proposeMock: vi.fn(),
   createSystemNewsPostMock: vi.fn(),
   logWireEventMock: vi.fn(),
 }));
@@ -14,11 +25,19 @@ vi.mock("@/lib/wireEvent", () => ({
   logWireEvent: (...args: unknown[]) => logWireEventMock(...args),
 }));
 
+vi.mock("../service", () => ({ isMember: isMemberMock }));
+vi.mock("../orgHeadAgenda", () => ({
+  resolveOrgProposalBudget: budgetMock,
+  spendOrgProposalBudget: spendMock,
+}));
+vi.mock("./proposeLegislation", () => ({ proposeOrganizationLegislation: proposeMock }));
+
 import {
   enactOrgEnforcementAction,
   hostOrgSummit,
   proposeOrgAmendment,
   recordOrgVoteSpeech,
+  tableOrgVotedAction,
 } from "./orgEnhancements";
 
 describe("orgEnhancements commands", () => {
@@ -52,10 +71,8 @@ describe("orgEnhancements commands", () => {
     expect(logWireEventMock).toHaveBeenCalledTimes(1);
   });
 
-  it("records amendments, member suspensions, and summit communiques", async () => {
+  it("records amendments and summit communiques", async () => {
     db.collection("orgAmendments").insertOne.mockResolvedValue({ insertedId: new ObjectId() });
-    db.collection("orgActionRecords").insertOne.mockResolvedValue({ insertedId: new ObjectId() });
-    db.collection("orgCompliance").updateOne.mockResolvedValue({ modifiedCount: 1 });
     db.collection("orgSummits").insertOne.mockResolvedValue({ insertedId: new ObjectId() });
 
     const amend = await proposeOrgAmendment(db as unknown as Db, {
@@ -70,20 +87,6 @@ describe("orgEnhancements commands", () => {
     });
     expect(amend.ok).toBe(true);
 
-    const suspend = await enactOrgEnforcementAction(db as unknown as Db, {
-      organizationId: "NATO",
-      kind: "suspend_member",
-      proposedByCountry: "US",
-      targetCountryId: "DE",
-      title: "Dues & pledge non-compliance",
-      rationale: "Repeatedly missed obligations.",
-      actorId: new ObjectId().toString(),
-      actorName: "Washington Head",
-      currentTurn: 15,
-    });
-    expect(suspend.ok).toBe(true);
-    expect(db.collection("orgCompliance").updateOne).toHaveBeenCalled();
-
     const summit = await hostOrgSummit(db as unknown as Db, {
       organizationId: "EU",
       hostCountry: "FR",
@@ -96,5 +99,50 @@ describe("orgEnhancements commands", () => {
       currentTurn: 16,
     });
     expect(summit.ok).toBe(true);
+  });
+
+  const action = {
+    organizationId: "NATO",
+    proposedByCountry: "US" as const,
+    targetCountryId: "DE" as const,
+    title: "Joint exercise Northern Shield",
+    rationale: "Members train together in the north.",
+    actorId: new ObjectId().toString(),
+    actorName: "Washington Head",
+    currentTurn: 15,
+  };
+
+  it("refuses a statement from a country outside the organisation", async () => {
+    isMemberMock.mockResolvedValue(false);
+    const res = await enactOrgEnforcementAction(db as unknown as Db, {
+      ...action,
+      kind: "joint_exercise",
+    });
+    expect(res.ok).toBe(false);
+    expect(db.collection("orgActionRecords").insertOne).not.toHaveBeenCalled();
+  });
+
+  it("puts sanctions to the members and charges one proposal action", async () => {
+    budgetMock.mockResolvedValue({ source: "country" });
+    spendMock.mockResolvedValue({ ok: true, remaining: 0 });
+    proposeMock.mockResolvedValue({ ok: true, legislationId: "vote-1" });
+    const res = await tableOrgVotedAction(db as unknown as Db, {
+      ...action,
+      kind: "financial_sanctions",
+    });
+    expect(res).toEqual({ ok: true, legislationId: "vote-1" });
+    expect(proposeMock.mock.calls[0][0].input).toMatchObject({
+      type: "sanctions",
+      targetCountryId: "DE",
+      commodity: "all",
+    });
+    expect(spendMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("tables nothing once the proposal actions are used up", async () => {
+    budgetMock.mockResolvedValue({ source: null });
+    const res = await tableOrgVotedAction(db as unknown as Db, { ...action, kind: "arms_embargo" });
+    expect(res.ok).toBe(false);
+    expect(proposeMock).not.toHaveBeenCalled();
   });
 });

@@ -1327,6 +1327,7 @@ async function completeFundedPublication(
         closeTransfers: close?.transfers.length ?? 0,
         ...(tariffMeta
           ? {
+              paidTrade: tariffMeta.paidTrade ?? {},
               importTariffs: {
                 collectedByImporter: tariffMeta.collectedByImporter,
                 paid: tariffMeta.paid,

@@ -1,3 +1,4 @@
+import { VACANT_MINISTRY_CAPACITY_PERCENT } from "@/lib/cabinet/rules/vacantMinistry";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 
@@ -135,7 +136,7 @@ export function emptyCabinetSeatsModifier(
   const empty = Math.max(0, totalSeats - Math.min(seatedCount, totalSeats));
   if (empty === 0) return null;
   const perSeat = Math.round((NO_CABINET_PENALTY / totalSeats) * 100) / 100;
-  const detail = `An empty cabinet costs ${NO_CABINET_PENALTY} approval in total, shared across all ${totalSeats} seats: ${perSeat} for each empty seat. A larger cabinet means a smaller cost per seat.`;
+  const detail = `An empty cabinet costs ${NO_CABINET_PENALTY} approval in total, shared across all ${totalSeats} seats: ${perSeat} for each empty seat. A larger cabinet means a smaller cost per seat. A ministry with nobody in charge also delivers ${100 - VACANT_MINISTRY_CAPACITY_PERCENT}% less of its programs.`;
   if (empty === totalSeats) {
     return {
       id: "cabinet_none",

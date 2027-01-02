@@ -117,7 +117,7 @@ Wars move on the hourly turn tick, in a fixed order:
 
 So a turn reads: **fight → count the losses → rebuild.** A formation mauled in step 2 begins recovering in step 4 without leaving the front.
 
-A war also leaves marks outside the war room. Your nation's **approval** answers to how the front is moving, whether treaty allies are pulling their weight, and how long you have been fighting; every plant in a country being fought over loses up to 15% of its output as the front moves across it, until the war ends; every page of a country at war carries a red strip naming the war; and the world's **tension gauge** rises with every war on the board. See [Government Approval](/wiki/government-approval) and [Cold War Tension](/wiki/cold-war-tension).
+A war also leaves marks outside the war room. Soldiers killed in land battles are **removed from your country's population**, from people aged 18 to 29, so a long war leaves fewer workers, voters and future recruits. Your nation's **approval** answers to how the front is moving, whether treaty allies are pulling their weight, and how long you have been fighting; every plant in a country being fought over loses up to 15% of its output as the front moves across it, until the war ends; every page of a country at war carries a red strip naming the war; and the world's **tension gauge** rises with every war on the board. See [Government Approval](/wiki/government-approval) and [Cold War Tension](/wiki/cold-war-tension).
 
 The one-turn gap between declaring and resolving is the **defender's window**. If your opponent declares on turn 500, it resolves on turn 501, and in between you can reinforce the front, reshuffle generals, or pull out entirely.
 

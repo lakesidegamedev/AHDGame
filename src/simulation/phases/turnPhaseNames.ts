@@ -71,7 +71,6 @@ export const BASE_TURN_PHASE_NAMES = [
   "candidatePartySweep",
   "primaryResolution",
   "voteAccumulation",
-  "campaignSpendReset",
   "electionTimers",
   "primarySnapshots",
   "electionResolution",

@@ -17,6 +17,8 @@ export interface ResetDepartmentAccountSnapshot {
   sourceTurn: number;
   accruedThroughTurn: number;
   lastAuthorityPaid: number;
+  /** Administrative capacity used for the last delivery; below 100 when the seat was empty. */
+  lastCapacityPercent?: number;
   /** Unpaid, enacted authority retained until the treasury actually pays it. */
   unpaidAuthority?: number;
   grossAnnualClaim: number;

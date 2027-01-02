@@ -8,6 +8,7 @@ import {
   monopolyChargeReceipts,
   type MonopolyChargeTotals,
 } from "@/lib/corporations/rules/monopolyChargeReceipts";
+import { marketPowerPressure } from "@/lib/corporations/rules/marketPowerApproval";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
@@ -114,6 +115,13 @@ export async function settleMonopolyChargeReceipts(
         );
         credited.set(countryId, amount);
       }
+      for (const [countryId, pressure] of marketPowerPressure(totals))
+        budgetOps.push({
+          updateOne: {
+            filter: { countryId },
+            update: { $set: { marketPowerPressure: pressure } },
+          },
+        });
       budgetOps.push({
         updateMany: {
           filter: {

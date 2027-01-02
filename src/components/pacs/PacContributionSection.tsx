@@ -8,6 +8,7 @@ import { computeQuickFillContributionAmount } from "@/lib/pacs/rules/contributio
 import { formatPacMoney } from "@/lib/pacs/rules/view";
 import { formatPercent } from "@/lib/ui/numbers";
 import { CorpControls } from "./CorpControls";
+import { PacSponsorGift } from "./PacSponsorGift";
 import { PAC_BTN_PRIMARY, PAC_INPUT_CLASS, PacSectionHeader, PacSegmentedControl } from "./PacUi";
 import type { PacGroupDetail } from "./types";
 
@@ -224,6 +225,8 @@ export function PacContributionSection({
               by law.
             </p>
           )}
+
+          <PacSponsorGift detail={detail} onDone={onRefresh} />
 
           {myCorps.length > 0 && (
             <div className="space-y-1 border-t border-card-border pt-4">

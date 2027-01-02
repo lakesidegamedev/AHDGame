@@ -131,7 +131,13 @@ export async function GET(_request: Request, { params }: RouteParams) {
                 id: r.targetStateId,
                 name: stateNameById.get(r.targetStateId) ?? r.targetStateId,
               }
-            : null,
+            : r.targetGroupId
+              ? {
+                  kind: "pac" as const,
+                  id: r.targetGroupId.toString(),
+                  name: `${party.name} PAC`,
+                }
+              : null,
         treasurerApproval: r.treasurerApproval
           ? {
               characterId: r.treasurerApproval.characterId.toString(),
