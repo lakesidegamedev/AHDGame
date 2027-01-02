@@ -453,6 +453,11 @@ export async function settleCommodityPrices(
         allStates: context.allStates,
         stateToCountry: context.stateToCountry,
         roadConditionByState: context.roadConditionByState,
+        lawLeversByCountry: new Map(
+          context.federalBudgets.flatMap((budget) =>
+            budget.countryId && budget.lawLevers ? [[budget.countryId, budget.lawLevers]] : []
+          )
+        ),
         existingPriceMap,
         ledgerBasePrices: context.LEDGER_BASE_PRICES,
         ledgerEraUnitScale: context.ledgerEraUnitScale,

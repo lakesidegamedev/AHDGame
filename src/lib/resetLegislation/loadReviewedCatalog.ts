@@ -7,6 +7,7 @@ import { withPostLaunchReferences } from "./rules/postLaunchReferences";
 import { fundingSeatForLaw, type ResetCountry } from "./fundingOwner";
 import type { ResetLawOpeningBoard } from "./rules/openingBoard";
 import { regionalLawLevel } from "./regionalCatalog";
+import { familyMetricIds } from "./rules/familyMetricEffects";
 import profiles from "./provisionalBalanceProfiles.json";
 import { buildReviewedOptionCatalog, type ReviewedOptionCatalogEntry } from "./rules/reviewCatalog";
 import type { ResetLawProgramDocument } from "./program";
@@ -168,7 +169,7 @@ export async function loadReviewedLawCatalog(input: {
         title: family.title,
         domain: family.domain,
         ownerCode: family.ownerCode,
-        primaryMetricIds: family.primaryMetricIds,
+        primaryMetricIds: familyMetricIds(family),
         currentLaw: currentByFamily.get(family.id)?.titleSnapshot ?? reference.currentLaw,
         currentLawDescription:
           currentByFamily.get(family.id)?.descriptionSnapshot ?? reference.legalNote,

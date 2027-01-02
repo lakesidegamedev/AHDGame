@@ -797,3 +797,21 @@ export function resolvePortfolioDepartment(
   }
   return undefined;
 }
+
+/**
+ * Whether a portfolio is paid only through the defence or intelligence account.
+ * Those accounts settle themselves and never open a department program.
+ */
+export function isSelfSettledPortfolio(countryId: string, portfolioId: string): boolean {
+  const owners = DEPARTMENT_DEFINITIONS.filter(
+    (definition) =>
+      definition.countryId === countryId &&
+      (definition.portfolioIds as readonly string[]).includes(portfolioId)
+  );
+  return (
+    owners.length > 0 &&
+    owners.every(
+      ({ accountPolicyId }) => accountPolicyId === "defense" || accountPolicyId === "intelligence"
+    )
+  );
+}

@@ -20,13 +20,13 @@ import { proxyResponseCalibration } from "./metricCalibration";
 /**
  * Condition points (0-100 scale) at full settlement per unit of normalized
  * pressure. One fully funded replacement law carries roughly 0.5 to 0.9
- * normalized points, so a single law settles 12 to 22 condition points above
+ * normalized points, so a single law settles 15 to 27 condition points above
  * the opening: a step a player can see, short of a full-scale swing.
  */
-export const POLICY_PRESSURE_SCORE_POINTS = 25;
+export const POLICY_PRESSURE_SCORE_POINTS = 30;
 
-/** Fraction of the remaining gap closed per turn; a 34 turn half-life. */
-export const POLICY_DRIFT_RATE_PER_TURN = 0.02;
+/** Fraction of the remaining gap closed per turn; a 17 turn half-life. */
+export const POLICY_DRIFT_RATE_PER_TURN = 0.04;
 
 /** Share of the gap one refresh closes when the metric refreshes every `cadenceTurns`. */
 export function policyDriftFraction(cadenceTurns: number): number {

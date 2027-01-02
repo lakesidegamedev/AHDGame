@@ -611,6 +611,7 @@ export async function loadCorporationDetailView(args: {
       // The mirror notch: a public company whose CEO holds over 65% loses one.
       insiderConcentrationActive: insiderConcentrationPenaltyApplies(corporation),
       parentCorporation: subsidiary.parentCorporationPayload,
+      listingParentApproval: subsidiary.listingParentApproval,
       subsidiaries: subsidiary.subsidiariesPayload,
       conduct: scoreCorporateEthics(corporation, licenceRecords),
       licenceActions: viewLicenceActions(licenceRecords, gameState?.preset),

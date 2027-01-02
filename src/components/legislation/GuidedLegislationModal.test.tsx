@@ -623,8 +623,8 @@ describe("GuidedLegislationModal", () => {
     expect(screen.getByText("At equilibrium")).toBeTruthy();
     expect(screen.getByText("▲").className).toContain("text-body");
     expect(screen.queryByText(/Effective health coverage: \+0\.24$/)).toBeNull();
-    expect(screen.getByText("Allocation +125/yr")).toBeTruthy();
-    expect(screen.getByText("Budget change +25/yr")).toBeTruthy();
+    expect(screen.getByText("Allocation $125/yr")).toBeTruthy();
+    expect(screen.getByText("Budget change +$25/yr")).toBeTruthy();
     expect(screen.queryByText(/Metric 16/)).toBeNull();
     expect(screen.queryByText("v2")).toBeNull();
     expect(screen.getByText(/Overseeing agency:/).textContent).toContain(
@@ -1109,5 +1109,84 @@ describe("GuidedLegislationModal", () => {
       category: "economy",
       provisions: [{ type: "stimulus_checks", gdpPercent: 2, durationTurns: 10 }],
     });
+  });
+
+  it("shows crowded condition points and carries lever notes across level, review, and overview steps", async () => {
+    stubCatalog(
+      {
+        ...catalog,
+        activeLevers: { wageFloor: true, monopolyCharge: true },
+        families: [
+          ...catalog.families,
+          {
+            familyId: "L07",
+            title: "Trade and customs regime",
+            domain: "Trade and tariffs",
+            primaryMetricIds: ["16"],
+            currentLaw: "Balanced customs",
+            currentLawDescription: "Current customs regime.",
+            currentChoice: "center",
+            overseeingSeatId: "secretary_of_commerce",
+            overseeingAgencyId: "ca_commerce_department",
+            options: [
+              {
+                option: { choice: "center", annualAllocation: 10 },
+                title: "Balanced customs",
+                description: "Keep duties steady.",
+                currentChoice: "center",
+                currentAnnualAllocation: 10,
+                annualAllocationDelta: 0,
+                primaryMetricEffects: [{ metricId: "16", favorableNormalizedPoints: 0 }],
+                balanceBasis: "game-calibrated-provisional",
+              },
+              {
+                option: { choice: "far_right", annualAllocation: 8 },
+                title: "Free trade duties",
+                description: "Cut customs barriers.",
+                currentChoice: "center",
+                currentAnnualAllocation: 10,
+                annualAllocationDelta: -2,
+                primaryMetricEffects: [{ metricId: "16", favorableNormalizedPoints: 0.4 }],
+                balanceBasis: "game-calibrated-provisional",
+              },
+            ],
+          },
+        ],
+      },
+      [],
+      {
+        metrics: [
+          {
+            id: "16",
+            observation: { value: 86 },
+            policyPressure: { netLaw: 1.4, cabinet: 0, combined: 1.1 },
+          },
+        ],
+      }
+    );
+    renderModal(vi.fn(), "CA");
+
+    fireEvent.change(await screen.findByLabelText("Policy domain"), {
+      target: { value: "Trade and tariffs" },
+    });
+    fireEvent.click(screen.getByText("Trade and customs regime").closest("button")!);
+    expect(screen.getByText(/Overseeing agency:/).textContent).toContain("Commerce Department");
+    expect(screen.queryByText(/ca_commerce_department/)).toBeNull();
+    expect(screen.getAllByText("Far Right").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/crowded/)).toBeTruthy();
+    expect(
+      screen.getByText("Shipping cost on imports: 20% lower than now, within 12 turns.")
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Free trade duties").closest("button")!);
+    expect(
+      screen.getByText("Shipping cost on imports: 20% lower than now, within 12 turns.")
+    ).toBeTruthy();
+    expect(screen.getByText(/crowded/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add to draft bill" }));
+    expect(
+      screen.getByText("Shipping cost on imports: 20% lower than now, within 12 turns.")
+    ).toBeTruthy();
   });
 });

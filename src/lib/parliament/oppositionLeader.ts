@@ -39,7 +39,15 @@ export async function resolveOppositionLeader(
   seatsByParty: Record<string, number>,
   govPartyIds: Set<string>,
   partyBySeq: Map<string, PoliticalParty>,
-  coalitions?: ReadonlyArray<Coalition>
+  /** Preloaded coalition docs; when set the per-country coalition read is skipped. */
+  coalitions?: ReadonlyArray<Coalition>,
+  /**
+   * True when the head of government belongs to no party (a presidential
+   * republic with an independent President). No party is in government, so
+   * every party is measured as opposition and the plurality exclusion for an
+   * unformed parliament must not apply.
+   */
+  options?: { noGoverningParty?: boolean }
 ): Promise<{ chairId: ObjectId | null; nppId?: ObjectId; partyDoc: PoliticalParty | null } | null> {
   let bestSeats = 0;
   let bestChairId: ObjectId | null = null;
@@ -47,7 +55,11 @@ export async function resolveOppositionLeader(
 
   const pluralityPartyId = getLargestParty(seatsByParty);
   const excludedPartyIds =
-    govPartyIds.size > 0 ? govPartyIds : new Set(pluralityPartyId ? [pluralityPartyId] : []);
+    govPartyIds.size > 0
+      ? govPartyIds
+      : options?.noGoverningParty
+        ? new Set<string>()
+        : new Set(pluralityPartyId ? [pluralityPartyId] : []);
 
   for (const [seqKey, seats] of Object.entries(seatsByParty)) {
     if (excludedPartyIds.has(seqKey)) continue;

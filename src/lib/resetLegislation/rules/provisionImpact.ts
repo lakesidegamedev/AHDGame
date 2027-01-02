@@ -4,14 +4,7 @@
  * reviewedLawMetricEffectDeltas; these estimates do not change observed metrics.
  */
 import type { LawChoice } from "./eligibility";
-
-const REVIEWED_CHOICES = [
-  "far_left",
-  "center_left",
-  "center",
-  "center_right",
-  "far_right",
-] as const;
+import { familyMetricEffects, type FamilyResponseProfile } from "./familyMetricEffects";
 
 export interface SnapshottedPrimaryMetricEffect {
   metricId: string;
@@ -29,28 +22,35 @@ export interface SnapshottedPrimaryMetricEffect {
  */
 export function reviewedLawMetricEffectDeltas(input: {
   currentChoice: LawChoice;
-  primaryResponse: readonly number[];
+  profile: FamilyResponseProfile;
   proposedEffects: readonly SnapshottedPrimaryMetricEffect[];
 }): SnapshottedPrimaryMetricEffect[] {
-  const currentIndex = REVIEWED_CHOICES.indexOf(
-    input.currentChoice as (typeof REVIEWED_CHOICES)[number]
+  const { currentChoice, profile, proposedEffects } = input;
+  const current =
+    currentChoice === "leave_to_states"
+      ? []
+      : familyMetricEffects(
+          {
+            id: profile.familyId,
+            primaryMetricIds: proposedEffects
+              .map((effect) => effect.metricId)
+              .filter((metricId) => !profile.linkedResponses?.[metricId]),
+          },
+          currentChoice,
+          profile
+        );
+  if (!current) return [];
+  const currentById = new Map(
+    current.map((effect) => [effect.metricId, effect.favorableNormalizedPoints])
   );
-  const currentPressure =
-    input.currentChoice === "leave_to_states"
-      ? 0
-      : currentIndex >= 0
-        ? input.primaryResponse[currentIndex]
-        : undefined;
 
-  if (!Number.isFinite(currentPressure)) return [];
-
-  return input.proposedEffects.flatMap((effect) => {
+  return proposedEffects.flatMap((effect) => {
     if (!Number.isFinite(effect.favorableNormalizedPoints)) return [];
     return [
       {
         metricId: effect.metricId,
         favorableNormalizedPoints: Number(
-          (effect.favorableNormalizedPoints - (currentPressure as number)).toFixed(4)
+          (effect.favorableNormalizedPoints - (currentById.get(effect.metricId) ?? 0)).toFixed(4)
         ),
       },
     ];

@@ -24,6 +24,8 @@ export interface OrderOfBattleView {
   readinessTier?: string | null;
   /** The viewer nation's unmet materiel reserve share, which suppresses it too. */
   arsenalSuppression?: number;
+  /** Points the viewer nation's armed-forces law moves the baseline. */
+  readinessLawShift?: number;
 }
 
 /**
@@ -85,7 +87,8 @@ export function OrderOfBattlePanel({ view }: { view: OrderOfBattleView }) {
               f.posture,
               view.arrearsRatio ?? 0,
               view.readinessTier,
-              view.arsenalSuppression ?? 0
+              view.arsenalSuppression ?? 0,
+              view.readinessLawShift ?? 0
             );
             const turnsToFull =
               f.readiness >= target

@@ -616,6 +616,8 @@ export interface BankSovereignClaim {
 }
 
 export interface FederalBudget {
+  /** Where the national laws that act on game rules stand this turn. Absent means neutral. */
+  lawLevers?: import("@/lib/resetLegislation/rules/lawLevers").LawLevers & { turn: number };
   legislativeSupply?: import("@/lib/appropriations/rules").SupplyState;
   /** Receipts of court-ordered compensation recoveries already credited, so a resumed recovery never credits twice. */
   appliedRecoveryCredits?: Record<string, Date>;

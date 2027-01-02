@@ -4,6 +4,7 @@ import type { ResetLawProgramDocument } from "@/lib/resetLegislation/program";
 import type { ResetLawOpeningBoard } from "@/lib/resetLegislation/rules/openingBoard";
 import type { ResetDepartmentAccountSnapshot } from "@/lib/resetFinance/rules/liveDepartmentAccount";
 import { resetLawFamilies } from "@/lib/resetLegislation/catalog";
+import { familyMetricEffects } from "@/lib/resetLegislation/rules/familyMetricEffects";
 import { isResetV2Country } from "@/lib/resetVersions/rules";
 import { openingMetricPrograms } from "@/lib/metricEngine/rules/povertyOpening";
 import {
@@ -16,6 +17,8 @@ import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets
 import { resetLawProgramsCollection } from "@/lib/db/repositories/resetLawPrograms";
 import { resetDepartmentAccountsCollection } from "@/lib/db/repositories/resetDepartmentAccounts";
 import { resetLawOpeningBoardsCollection } from "@/lib/db/repositories/resetLawOpeningBoards";
+
+const familyById = new Map(resetLawFamilies.map((family) => [family.id, family]));
 
 /**
  * A region keeps its program settlements in one ledger: the dedicated regional
@@ -128,9 +131,15 @@ export async function loadMetricLawDelivery(
           .toArray()
       : Promise.resolve([]),
   ]);
-  const active = replacements.filter(
-    (p) => p.effectiveTurn <= turn && countries.includes(p.country)
-  );
+  // A program carries the strengths it was signed with. Read the current ones, so
+  // a law already in force and its opening law are always measured alike.
+  const active = replacements
+    .filter((p) => p.effectiveTurn <= turn && countries.includes(p.country))
+    .map((program) => {
+      const family = familyById.get(program.familyId);
+      const effects = family && familyMetricEffects(family, program.choice);
+      return effects ? { ...program, primaryMetricEffects: effects } : program;
+    });
   const familyIds = resetLawFamilies.map((family) => family.id);
   const opening = openingMetricPrograms({ worldId, boards, replacements: [], accounts, familyIds });
   const inherited = openingMetricPrograms({

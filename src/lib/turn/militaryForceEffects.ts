@@ -67,9 +67,10 @@ export function driftReadiness(
   posture: Posture,
   arrearsRatio = 0,
   tier?: string | null,
-  arsenalSuppression = 0
+  arsenalSuppression = 0,
+  lawShift = 0
 ): number {
-  const target = readinessBaselineOf(posture, arrearsRatio, tier, arsenalSuppression);
+  const target = readinessBaselineOf(posture, arrearsRatio, tier, arsenalSuppression, lawShift);
   if (current < target) return Math.min(target, current + READINESS_DRIFT_STEP);
   if (current > target) return Math.max(target, current - READINESS_DRIFT_STEP);
   return current;
@@ -172,9 +173,11 @@ export async function applyReadinessDrift(
    */
   tier?: string | null,
   /** Share of readiness the country's unmet materiel reserve costs, 0..1. */
-  arsenalSuppression = 0
+  arsenalSuppression = 0,
+  /** Points the national armed-forces law moves every posture's baseline. */
+  lawShift = 0
 ): Promise<void> {
-  const drift = planReadinessDrift(units, arrearsRatio, tier, arsenalSuppression);
+  const drift = planReadinessDrift(units, arrearsRatio, tier, arsenalSuppression, lawShift);
   if (drift.ops.length) await getMilitaryUnitsCollection(db).bulkWrite(drift.ops);
   drift.apply();
 }
@@ -183,7 +186,8 @@ export function planReadinessDrift(
   units: MilitaryUnit[],
   arrearsRatio: number,
   tier?: string | null,
-  arsenalSuppression = 0
+  arsenalSuppression = 0,
+  lawShift = 0
 ) {
   const updates = units
     .map((unit) => ({
@@ -193,7 +197,8 @@ export function planReadinessDrift(
         unit.posture,
         arrearsRatio,
         tier,
-        arsenalSuppression
+        arsenalSuppression,
+        lawShift
       ),
     }))
     .filter(({ unit, readiness }) => unit.readiness !== readiness);

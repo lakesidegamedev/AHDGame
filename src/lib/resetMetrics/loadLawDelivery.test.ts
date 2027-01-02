@@ -3,6 +3,7 @@ import type { Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { loadMetricLawDelivery, pickRegionalProgramSettlements } from "./loadLawDelivery";
 import { loadResetPolicyPressure } from "./loadPolicyPressure";
+import { effectivePolicyPressure } from "./rules/policyPressure";
 import { deliveredMetricEffects, metricLawOutlaysAtTurn } from "./rules/lawDelivery";
 import { buildOpeningMetricSnapshots1991 } from "./seedOpening1991";
 import type { ResetMetricSnapshot } from "./rules/snapshot";
@@ -54,6 +55,33 @@ describe("shared existing-law funding loader", () => {
     expect([...result.settlements.values()][0]!.fundedAnnualAmount).toBe(30);
     const ambiguous = await run({ first: receipt, second: receipt });
     expect(ambiguous.settlements.size).toBe(0);
+  });
+
+  it("reads today's strengths for a law already in force, not the ones it was signed with", async () => {
+    const db = createMockDb();
+    const signed = [{ metricId: "01", favorableNormalizedPoints: 0.01 }];
+    const law = {
+      country: "US",
+      scope: "national",
+      effectiveTurn: 2,
+      primaryMetricEffects: signed,
+    };
+    db.collection("resetLawPrograms").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        { ...law, _id: "insurance", familyId: "L02", choice: "far_left" },
+        { ...law, _id: "states", familyId: "L01", choice: "leave_to_states" },
+      ]),
+    });
+    const { programs } = await loadMetricLawDelivery(db as unknown as Db, {
+      worldId: "world",
+      turn: 10,
+      regions: [],
+      countryIds: ["US"],
+    });
+    const effectsOf = (id: string) => programs.find((row) => row._id === id)!.primaryMetricEffects;
+    expect(effectsOf("insurance").find((row) => row.metricId === "42")).toBeDefined();
+    expect(effectsOf("insurance").find((row) => row.metricId === "01")).not.toEqual(signed[0]);
+    expect(effectsOf("states")).toEqual(signed);
   });
 
   it("reads clinical capacity strength from the national account while keeping its cash receipt separate", async () => {
@@ -419,7 +447,7 @@ describe("shared existing-law funding loader", () => {
       boards: [board],
       turn: 863,
     });
-    expect(pressure.get("CA:CA_SK")!["19"]).toBeCloseTo(0.91);
+    expect(pressure.get("CA:CA_SK")!["19"]).toBeCloseTo(effectivePolicyPressure(0.91));
   });
 
   it("prefers the dedicated regional ledger over a state ledger row", () => {

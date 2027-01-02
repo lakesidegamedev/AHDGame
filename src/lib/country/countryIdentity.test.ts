@@ -9,10 +9,13 @@ import {
   loadCountryPresentationOverrides,
   resolveCountryIdentity,
   resolveCountryIdentities,
+  executiveTitleFor,
+  executiveLabelFor,
+  descriptorFor,
 } from "./countryIdentity";
 
 /** A countryState row with runtime overrides layered on the seeded shape. */
-function stateFor(countryId: "DD" | "DE" | "FR", over: Record<string, unknown> = {}) {
+function stateFor(countryId: "CA" | "DD" | "DE" | "FR" | "UK", over: Record<string, unknown> = {}) {
   return { ...seedCountryStateFromConfig(countryId, new Date()), ...over };
 }
 
@@ -190,5 +193,71 @@ describe("loadCountryPresentationOverrides", () => {
     });
 
     await expect(loadCountryPresentationOverrides(db as unknown as Db)).resolves.toEqual({});
+  });
+});
+
+describe("executiveTitleFor / executiveLabelFor / descriptorFor", () => {
+  it("keeps the compiled executive and descriptor when runtime and compiled agree", () => {
+    expect(executiveTitleFor("UK", "parliamentaryMonarchy")).toBe(
+      COUNTRY_CONFIGS.UK.executiveTitle
+    );
+    expect(executiveLabelFor("UK", "parliamentaryMonarchy")).toBe(
+      COUNTRY_CONFIGS.UK.executiveLabel
+    );
+    expect(descriptorFor("UK", "parliamentaryMonarchy")).toBe(COUNTRY_CONFIGS.UK.descriptor);
+  });
+
+  it("hands a reform-installed presidency to the President and the reform's own prose", () => {
+    // CA compiled as a parliamentary monarchy; a constitutional reform moved
+    // its live governmentType to presidential. Every overview surface must
+    // follow, in the words the reform bill itself used.
+    expect(executiveTitleFor("CA", "presidential")).toBe("President");
+    expect(executiveLabelFor("CA", "presidential")).toBe("Office of the President");
+    expect(descriptorFor("CA", "presidential")).toBe(
+      "Canada is a presidential republic. A directly elected President leads the executive independently of legislative confidence."
+    );
+  });
+
+  it("keeps a seed-presidential country on its own compiled titles", () => {
+    // The US was never converted; its own identity must not be displaced by
+    // the reformed-country labels.
+    expect(executiveTitleFor("US", "presidential")).toBe(COUNTRY_CONFIGS.US.executiveTitle);
+    expect(executiveLabelFor("US", "presidential")).toBe(COUNTRY_CONFIGS.US.executiveLabel);
+  });
+});
+
+describe("resolveCountryIdentity under a reform-installed presidency", () => {
+  let db: MockDb;
+
+  beforeEach(() => {
+    db = createMockDb();
+    db.collection("countryState");
+    clearCountryStateCacheForDb(db as unknown as Db);
+  });
+
+  it("labels the whole country by the system it now has", async () => {
+    db.collectionMocks.countryState.findOne.mockResolvedValueOnce(
+      stateFor("CA", { governmentType: "presidential" })
+    );
+
+    const identity = await resolveCountryIdentity(db as unknown as Db, "CA");
+
+    expect(identity.governmentType).toBe("presidential");
+    expect(identity.governmentTypeLabel).toBe("Presidential Republic");
+    expect(identity.executiveTitle).toBe("President");
+    expect(identity.executiveLabel).toBe("Office of the President");
+    expect(identity.descriptor).toBe(
+      "Canada is a presidential republic. A directly elected President leads the executive independently of legislative confidence."
+    );
+  });
+
+  it("keeps the compiled identity for a country whose system has not changed", async () => {
+    db.collectionMocks.countryState.findOne.mockResolvedValueOnce(stateFor("UK"));
+
+    const identity = await resolveCountryIdentity(db as unknown as Db, "UK");
+
+    expect(identity.governmentType).toBe("parliamentaryMonarchy");
+    expect(identity.executiveTitle).toBe(COUNTRY_CONFIGS.UK.executiveTitle);
+    expect(identity.descriptor).toBe(COUNTRY_CONFIGS.UK.descriptor);
   });
 });

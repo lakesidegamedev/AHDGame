@@ -26,6 +26,7 @@ import type {
   BoardElectionCandidate,
   BoardMeetingMinute,
   BoardObserver,
+  ListingParentApprovalRecord,
   ShareholderProposal,
   VotingStructureConsent,
 } from "./corporationGovernance";
@@ -1346,6 +1347,8 @@ export interface Corporation {
    */
   parentDividendFloorPct?: number;
   parentDividendFloorSetByCorpId?: ObjectId;
+  /** Parent CEO consent for a late IPO while the parent is the only non-CEO holder. */
+  listingParentApproval?: ListingParentApprovalRecord;
   /** Cooldown anchor for spin-offs initiated BY this corp (Phase 2). */
   lastSpinOffTurn?: number;
   /** Cooldown anchor for group subsidiary mergers completed on this corp. */

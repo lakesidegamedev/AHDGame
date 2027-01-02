@@ -694,15 +694,13 @@ export function renderLegacyProposeBillModalView(
                               }
                               const explanation =
                                 selectedOpt?.explanation ?? type?.explanation ?? type?.description;
-                              return (
-                                <>
-                                  {explanation ? (
-                                    <span className="italic text-muted/80">{explanation}</span>
-                                  ) : null}
-                                  <MinimumWageFloorNote kaitz={selectedOpt?.wageFloorKaitz} />
-                                </>
-                              );
+                              return explanation ? (
+                                <span className="italic text-muted/80">{explanation}</span>
+                              ) : null;
                             })()}
+                            <MinimumWageFloorNote
+                              kaitz={options.find((o) => o.id === p.policyOptionId)?.wageFloorKaitz}
+                            />
                           </div>
                         )}
                         {/* New-gen laws: Current law → Proposed comparison with

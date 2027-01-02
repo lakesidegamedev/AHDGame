@@ -160,6 +160,14 @@ describe("buildMinWageRatioWithLaws", () => {
     expect(cleared.get("JP")).toBe(0.68);
   });
 
+  it("takes the floor a national work law has walked in, under the same admin override", () => {
+    const lawLevers = { wageFloor: 0.58 };
+    expect(buildMinWageRatioWithLaws([{ countryId: "US", lawLevers }], []).get("US")).toBe(0.58);
+    expect(
+      buildMinWageRatioWithLaws([{ countryId: "US", lawLevers, minimumWageKaitzRatio: 0 }], []).size
+    ).toBe(0);
+  });
+
   it("keeps each country's floor separate", () => {
     const out = buildMinWageRatioWithLaws(budgets, [
       {

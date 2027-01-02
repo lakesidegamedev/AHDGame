@@ -25,6 +25,10 @@ import type { CountryId } from "@/lib/constants/countriesCore";
 import { getNationalStateId } from "@/lib/policy/nationalStateId";
 import { PolicyEffectIndicators } from "@/components/legislation/PolicyEffectIndicators";
 import {
+  LawProvisionComparison,
+  type LawLevelEstimateLite,
+} from "@/components/bills/LawProvisionComparison";
+import {
   BillAutoFailWarningBanner,
   postBillProposalWithElectionConfirmation,
 } from "@/components/bills/BillAutoFailWarning";
@@ -54,6 +58,9 @@ interface LegislationTypeOption {
   explanation?: string;
   policyDomain: string;
   effectTargetsWeighted?: { metricCategoryId: string; metricId: string; weight: number }[];
+  estimates?: LawLevelEstimateLite[];
+  estimatesGdp?: number;
+  politicalMetricTargets?: { metricId: string; weight: number }[];
   policyOptions?: LegislationPolicyOption[];
   /** Set by the era-gated legislation-types API for types unlocked this era. */
   eraNew?: boolean;
@@ -385,14 +392,39 @@ function LegacyJPCabinetProposeBillModal({
 
                 {selectedLegislationType ? (
                   <div className="space-y-1 rounded-lg border border-card-border bg-background/50 p-3">
-                    {selectedPolicyOption?.explanation || selectedLegislationType.explanation ? (
-                      <p className="text-body-sm italic text-muted/80">
-                        {selectedPolicyOption?.explanation ??
+                    {selectedLegislationType.politicalMetricTargets?.length ? (
+                      <div className="space-y-1">
+                        {selectedLegislationType.description && (
+                          <p className="text-body-sm italic text-muted/80">
+                            {selectedLegislationType.description}
+                          </p>
+                        )}
+                        {selectedPolicyOption?.explanation && (
+                          <p className="text-body-sm text-muted">
+                            {selectedPolicyOption.explanation}
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      (() => {
+                        const explanation =
+                          selectedPolicyOption?.explanation ??
                           selectedLegislationType.explanation ??
-                          selectedLegislationType.description}
-                      </p>
-                    ) : null}
+                          selectedLegislationType.description;
+                        return explanation ? (
+                          <p className="text-body-sm italic text-muted/80">{explanation}</p>
+                        ) : null;
+                      })()
+                    )}
                     <MinimumWageFloorNote kaitz={selectedPolicyOption?.wageFloorKaitz} />
+                    <LawProvisionComparison
+                      countryId={countryId}
+                      lt={selectedLegislationType}
+                      currentIndex={currentPolicies[selectedLegislationType._id]}
+                      proposedIndex={selectedLegislationType.policyOptions?.findIndex(
+                        (option) => option.id === policyOptionId
+                      )}
+                    />
                     {selectedPolicyOption ? (
                       <PolicyEffectIndicators
                         effectTargetsWeighted={selectedLegislationType.effectTargetsWeighted}
