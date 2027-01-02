@@ -18,8 +18,6 @@ export interface GameConfig extends ProducerGameConfig {
   productLinesV2Enabled?: boolean;
   /** Enables Retail V2 (stock-holding stores, format freight, scope surcharge, routed wholesale); absent remains off. */
   retailV2Enabled?: boolean;
-  /** Caps automatic household spending-support loss from private pension income at the pension received; enabled on fresh worlds. */
-  pensionSupportGuardEnabled?: boolean;
   /** Enables media product project reads and bounded quality/brand overlays; absent remains off. */
   mediaProductSlatesEnabled?: boolean;
   /**
