@@ -212,7 +212,33 @@ export class PreparedRustMarket {
       const states = new Map<string, number>();
       for (let i = 0; i < packed.stateList.length; i++) states.set(packed.stateList[i], i);
       const rows: number[] = [];
-      const seen = new Set<string>();
+      const stateStride = packed.stateList.length + 1;
+      const canPackCommState = packed.commList.length * stateStride <= Number.MAX_SAFE_INTEGER;
+      const seenPacked = canPackCommState ? new Map<number, Map<number, Set<number>>>() : null;
+      const seenNested = canPackCommState
+        ? null
+        : new Map<number, Map<number, Map<number, Set<number>>>>();
+      const markPair = (buyer: number, seller: number, comm: number, state: number): boolean => {
+        if (seenPacked) {
+          let bySeller = seenPacked.get(buyer);
+          if (!bySeller) seenPacked.set(buyer, (bySeller = new Map()));
+          let commStates = bySeller.get(seller);
+          if (!commStates) bySeller.set(seller, (commStates = new Set()));
+          const packedKey = comm * stateStride + (state === NONE ? 0 : state + 1);
+          if (commStates.has(packedKey)) return false;
+          commStates.add(packedKey);
+          return true;
+        }
+        let bySeller = seenNested!.get(buyer);
+        if (!bySeller) seenNested!.set(buyer, (bySeller = new Map()));
+        let byComm = bySeller.get(seller);
+        if (!byComm) bySeller.set(seller, (byComm = new Map()));
+        let stateSet = byComm.get(comm);
+        if (!stateSet) byComm.set(comm, (stateSet = new Set()));
+        if (stateSet.has(state)) return false;
+        stateSet.add(state);
+        return true;
+      };
       for (const pair of contractPairs) {
         const buyer = accounts.get(pair.buyerCorpId);
         const seller = accounts.get(pair.supplierCorpId);
@@ -221,17 +247,11 @@ export class PreparedRustMarket {
           continue;
         }
         const pairState = pair.stateId ? states.get(pair.stateId) : undefined;
-        const key0 = `${buyer}:${seller}:${comm}:${NONE}`;
-        if (!seen.has(key0)) {
-          seen.add(key0);
+        if (markPair(buyer, seller, comm, NONE)) {
           rows.push(buyer, seller, comm, NONE);
         }
-        if (pairState !== undefined) {
-          const key1 = `${buyer}:${seller}:${comm}:${pairState}`;
-          if (!seen.has(key1)) {
-            seen.add(key1);
-            rows.push(buyer, seller, comm, pairState);
-          }
+        if (pairState !== undefined && markPair(buyer, seller, comm, pairState)) {
+          rows.push(buyer, seller, comm, pairState);
         }
       }
       (

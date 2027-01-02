@@ -1453,6 +1453,15 @@ export async function buildCorporationLookups(
       enumerable: false,
       configurable: true,
     },
+    ...(mechLevelsByCountry.size > 0
+      ? {
+          mechanicalLawLevelsByCountry: {
+            value: mechLevelsByCountry,
+            enumerable: false,
+            configurable: true,
+          },
+        }
+      : {}),
   });
   cachedStatesByLookups.set(lookups, states);
   opening.mark("buildLookups.finish");

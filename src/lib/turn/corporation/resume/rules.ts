@@ -67,7 +67,15 @@ export function remainingChunks(
  * update as the money move so a replayed chunk cannot apply twice. A document
  * can carry several ops in one step, so each op has its own slot.
  */
+const STAMP_FIELD_CACHE: Record<CorporationTurnStep, string[]> = {
+  sectorWrites: Array.from({ length: 16 }, (_, i) => `corpTurnApplied.sectorWrites.${i}`),
+  corporationCash: Array.from({ length: 16 }, (_, i) => `corpTurnApplied.corporationCash.${i}`),
+  developmentCash: Array.from({ length: 16 }, (_, i) => `corpTurnApplied.developmentCash.${i}`),
+};
+
 export function stampField(step: CorporationTurnStep, slot = 0): string {
+  const cached = STAMP_FIELD_CACHE[step];
+  if (cached && slot >= 0 && slot < cached.length) return cached[slot]!;
   return `corpTurnApplied.${step}.${slot}`;
 }
 
@@ -97,13 +105,16 @@ export function stampOp<T extends StampableOp>(
 ): T {
   const field = stampField(step, slot);
   const { filter, update } = op.updateOne;
-  const existingSet = (update.$set ?? {}) as Record<string, unknown>;
+  const existingSet = update.$set as Record<string, unknown> | undefined;
   return {
     ...op,
     updateOne: {
       ...op.updateOne,
       filter: { ...filter, [field]: { $ne: turn } },
-      update: { ...update, $set: { ...existingSet, [field]: turn } },
+      update: {
+        ...update,
+        $set: existingSet ? { ...existingSet, [field]: turn } : { [field]: turn },
+      },
     },
   };
 }

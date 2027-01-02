@@ -25,10 +25,10 @@ const words = (s: string) => s.split(/\s+/).filter(Boolean);
 
 const EXPLICIT: Record<string, Subsystem> = Object.fromEntries([
   ...words(
-    "corporationTurn topSectorsRecompute stateOwnershipConcentration extractionAutoStrategy prospectingResolution expireCharters contractSettlement commandEconomy defenceWindfallRecovery"
+    "corporationTurn topSectorsRecompute stateOwnershipConcentration extractionAutoStrategy prospectingResolution expireCharters contractSettlement commandEconomy defenceWindfallRecovery boardTurnResolution offTypeHandover governmentContractExpiry governmentContractMaximaRefresh"
   ).map((p) => [p, "Corporations & sectors"]),
   ...words(
-    "incomeTaxBases playerIncomeTax indexFunds bondTurn resetTreasuryCash stockExchangeSnapshot recomputeSharePrices bankingTurn lineOfCreditTurn fundGeneration portfolioSnapshot corpPortfolioSnapshot investorRankingSnapshot savingsInterestTurn bankSupervision bankSolvencyTurn pensionTurn frontierRaces treasuryTurn forexTurn ledgerReconcile ledgerPreForexSnapshot ledgerBalanceSnapshot moneySupplySnapshot interestRateSnapshot wealthListSnapshot inactiveShareholderShareRelease bannedShareholderRelease settlement npcBankPolicyTurn savingsShadowTurn brettonWoodsTurn fomcMeetings fomcNominations centralBankChairTurn centralBankChairSelection centralBankChairExecutiveRemoval investorConfidenceDecay"
+    "incomeTaxBases playerIncomeTax indexFunds bondTurn resetTreasuryCash stockExchangeSnapshot recomputeSharePrices bankingTurn lineOfCreditTurn fundGeneration portfolioSnapshot corpPortfolioSnapshot investorRankingSnapshot savingsInterestTurn bankSupervision bankSolvencyTurn pensionTurn frontierRaces treasuryTurn forexTurn ledgerReconcile ledgerPreForexSnapshot ledgerBalanceSnapshot moneySupplySnapshot interestRateSnapshot wealthListSnapshot inactiveShareholderShareRelease bannedShareholderRelease settlement npcBankPolicyTurn savingsShadowTurn brettonWoodsTurn fomcMeetings fomcNominations centralBankChairTurn centralBankChairSelection centralBankChairExecutiveRemoval investorConfidenceDecay federationFacilityCompensation"
   ).map((p) => [p, "Capital markets & banking"]),
   ...words(
     "russianAssemblyCampaigns voteAccumulation electionResolution primaryResolution primarySnapshots partyGOTV campaignTurn campaignFieldOffices generateChallengers candidatePartySweep runningMateSurrogateActionReset leadershipPartyEligibility electionTimers autoReelectionEntry withdrawInactiveCandidates staleCandidateCleanup byElectionWatcher commonsByElectionWatcher parliamentaryVacancyWatcher perpetualElections turnoutDecay campaignBoostDecay postConversionElections playerEndorsementPartySweep executiveEndorsements governorEndorsements"
@@ -37,10 +37,10 @@ const EXPLICIT: Record<string, Subsystem> = Object.fromEntries([
     "russianCouncilComposition billLifecycle legislativeSupply lawLevers resetLawEnactmentReconciliation ministerialOrders cabinetNominations parliamentaryGovernmentPhases parliamentaryGovernmentFormation parliamentaryGovernmentConfidence regionalBudgetProcessing regionalDebtService departmentProgramSettlement subsidyBudget cnPresidentSync scotusTurn stateBillTimers justiceActionReset vicePresidentActionReset presidentialSuccession impeachmentLifecycle senateExpulsion referendumLifecycle coalitionDisbandVotes leadershipVacate cabinetYearCrossing officeStateSeed fiscalYear fiscalBaseGrowth policyEffects ukLeadershipChallenges ukJrSurpriseTurn statehood governorAPRegen governorExecutiveOrders governorLegislationQueue governorAddressExpiry politicalMetricsDynamics approvalSnapshot bucketApprovalDecay demographicEffects demographicFlows partyHistorySnapshot partyOrgTurn partyActionGeneration partyTierTurn partyInfluenceTurn partyMemberCountReconcile nationalPartyElections statePartyElections nationalCommitteeElections leadershipElections ukPartyConferences regDriftDecay socialAxisDrift politicalGroupsTurn supportDecay supportAccrual clearResolvedSupport independenceDesireDrift alignment unionsTurn caucusTax emptyPartyCleanup priorityRegionDecay pressureDecay metricDecay playerRandomEvents actionRefresh countryLimitRefresh"
   ).map((p) => [p, "Governance & opinion"]),
   ...words(
-    "economicVitalSigns commodityPrices inflationRecalc economicModel crisisTurn crisisV2Turn autoCrisisTurn autoDisasterTurn internationalOrganizations mutualDefence nationalMetrics coldWarTension intelligenceTurn navairOperations sphereSponsorTurn worldEventsScheduler worldEventsMaintenance tradeGrowthMirror macroCountryTurn countryBriefs decolonization eraCrossing militaryBranchYearCrossing census longHorizonContext detectPreIterationComplete"
+    "economicVitalSigns commodityPrices inflationRecalc economicModel crisisTurn crisisV2Turn autoCrisisTurn autoDisasterTurn internationalOrganizations mutualDefence nationalMetrics coldWarTension intelligenceTurn navairOperations sphereSponsorTurn worldEventsScheduler worldEventsMaintenance tradeGrowthMirror macroCountryTurn countryBriefs decolonization eraCrossing militaryBranchYearCrossing census longHorizonContext detectPreIterationComplete diplomaticUltimatums"
   ).map((p) => [p, "Macro economy & world"]),
   ...words(
-    "metricHistory careerPostSync researchTelemetry metricEngine financialSuspectScan auditAnomalyScan suspiciousDetection gameHealthSnapshot activityLogging metricActivation"
+    "metricHistory careerPostSync researchTelemetry metricEngine financialSuspectScan auditAnomalyScan suspiciousDetection gameHealthSnapshot activityLogging metricActivation resetMetricRefresh"
   ).map((p) => [p, "History & integrity scans"]),
 ]);
 
@@ -63,11 +63,19 @@ export function cadenceTier(turn: number): CadenceTier {
   return "quiet";
 }
 
+export type PhaseSubstepLike = {
+  ms: number;
+  calls?: number;
+  threadCpuMs?: number;
+  roundTrips?: number;
+};
+
 export type PhaseStatusLike = {
   status?: string | null;
   startedAt?: Date | string | null;
   completedAt?: Date | string | null;
   roundTrips?: number | null;
+  substeps?: Record<string, PhaseSubstepLike> | null;
 };
 
 export type TurnLogLike = {

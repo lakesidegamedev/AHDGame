@@ -19,18 +19,19 @@ export async function prepareExchangeSnapshots(currentTurn: number, db?: Db) {
   // Repairs public corporations left with hiddenFromExchange set by a
   // late IPO that cleared isPrivate but not the auction marker, which
   // hides them from every exchange. New IPOs clear it in goPublic.
-  const repair = corporationsHandle.updateMany(
-    {
-      isPrivate: { $ne: true },
-      hiddenFromExchange: true,
-      lastIpoTurn: { $exists: true },
-    },
-    { $set: { hiddenFromExchange: false } }
-  );
-  const readPublicCorporations = () =>
+  const repairFilter = {
+    isPrivate: { $ne: true },
+    hiddenFromExchange: true,
+    lastIpoTurn: { $exists: true },
+  };
+  const readPublicCorporations = (extraFilter?: Record<string, unknown>) =>
     corporationsHandle
       .find<Buffer>(
-        { hiddenFromExchange: { $ne: true }, isPrivate: { $ne: true } },
+        {
+          hiddenFromExchange: { $ne: true },
+          isPrivate: { $ne: true },
+          ...extraFilter,
+        },
         {
           batchSize: 4_000,
           raw: true,
@@ -59,16 +60,48 @@ export async function prepareExchangeSnapshots(currentTurn: number, db?: Db) {
             typeSwitchTurn: 1,
             logisticsStrength: 1,
             imfBailoutActive: 1,
+            createdAt: 1,
           },
         }
       )
       .sort({ createdAt: -1 })
       .toArray()
       .then(decodeCorporationSnapshots);
-  const readPublic = readPublicCorporations();
-  const [repaired, initialCorporations] = await Promise.all([repair, readPublic]);
-  const corporations =
-    repaired.modifiedCount > 0 ? await readPublicCorporations() : initialCorporations;
+  const repairCandidatesRead = corporationsHandle
+    .find<{ _id: ObjectId }>(repairFilter, { projection: { _id: 1 } })
+    .toArray();
+  const [repairCandidates, initialCorporations] = await Promise.all([
+    repairCandidatesRead,
+    readPublicCorporations(),
+  ]);
+  let corporations = initialCorporations;
+  if (repairCandidates.length > 0) {
+    const repairIds = repairCandidates.map((doc) => doc._id);
+    const repaired = await corporationsHandle.updateMany(
+      { ...repairFilter, _id: { $in: repairIds } },
+      { $set: { hiddenFromExchange: false } }
+    );
+    if (repaired.modifiedCount > 0) {
+      const existingIds = new Set(initialCorporations.map((c) => c._id.toHexString()));
+      const missingIds = repairIds.filter((id) => !existingIds.has(id.toHexString()));
+      if (missingIds.length > 0) {
+        const added = await readPublicCorporations({ _id: { $in: missingIds } });
+        if (added.length > 0) {
+          corporations = [...initialCorporations, ...added].sort((a, b) => {
+            const aTime =
+              (a as { createdAt?: Date }).createdAt instanceof Date
+                ? (a as { createdAt: Date }).createdAt.getTime()
+                : 0;
+            const bTime =
+              (b as { createdAt?: Date }).createdAt instanceof Date
+                ? (b as { createdAt: Date }).createdAt.getTime()
+                : 0;
+            return bTime - aTime;
+          });
+        }
+      }
+    }
+  }
 
   if (corporations.length === 0) return { kind: "early" as const, value: undefined };
 

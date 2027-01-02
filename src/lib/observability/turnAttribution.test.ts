@@ -27,6 +27,13 @@ describe("classifyPhase", () => {
     expect(classifyPhase("deBillLifecycle")).toBe("Governance & opinion");
     expect(classifyPhase("metricHistory")).toBe("History & integrity scans");
     expect(classifyPhase("regionalDebtService")).toBe("Governance & opinion");
+    expect(classifyPhase("boardTurnResolution")).toBe("Corporations & sectors");
+    expect(classifyPhase("offTypeHandover")).toBe("Corporations & sectors");
+    expect(classifyPhase("governmentContractExpiry")).toBe("Corporations & sectors");
+    expect(classifyPhase("governmentContractMaximaRefresh")).toBe("Corporations & sectors");
+    expect(classifyPhase("federationFacilityCompensation")).toBe("Capital markets & banking");
+    expect(classifyPhase("diplomaticUltimatums")).toBe("Macro economy & world");
+    expect(classifyPhase("resetMetricRefresh")).toBe("History & integrity scans");
     expect(classifyPhase("notARealPhase")).toBeNull();
   });
 });

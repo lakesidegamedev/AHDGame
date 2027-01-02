@@ -27,6 +27,7 @@ import { type Collection, type Db, type Document, type Filter } from "mongodb";
 import {
   applyMoneyMove,
   type MoneyMoveLeg,
+  type MoneyMoveRecord,
   resumeMoneyMove,
   SETTLED_KEYS_FIELD,
   SETTLED_KEYS_CAP,
@@ -513,6 +514,12 @@ async function splitConflictingProjections(
 // A large fresh book can check every slot in one pass. Require the exact
 // length before addressing the whole array. Missing or malformed entries
 // cannot satisfy the strict boolean test. A miss takes the serial claim path.
+const BATCHED_LOAN_PROJECTION_KINDS = new Set([
+  "loan_service_construction_batch",
+  "loan_service_batch",
+  "npc_book_settlement",
+]);
+
 function unclaimedConstructionBook(count: number) {
   return {
     projections: { $size: count },
@@ -627,7 +634,7 @@ async function finishProjections(
           db,
           transition.key,
           ownedRecords,
-          transition.kind === "loan_service_construction_batch" ? loanBatch : undefined
+          BATCHED_LOAN_PROJECTION_KINDS.has(transition.kind) ? loanBatch : undefined
         )
       : undefined;
   if ((ownedRecords && records.length > 1) || (unstartedConstruction && loanBatch)) {
@@ -895,25 +902,27 @@ export async function listUnfinishedProjections(
 export async function resumeSettlement(
   db: Db,
   key: string,
-  options: FinishOptions = {}
+  options: FinishOptions & { preloaded?: MoneyMoveRecord } = {}
 ): Promise<SettlementResult> {
-  const record = await bankMoneyMovesCollection<{
-    _id: string;
-    atomicDocument?: unknown;
-    legacyInterestBatch?: unknown;
-    locSettlement?: unknown;
-    treasuryReserveTransfer?: unknown;
-  }>(db).findOne(
-    { _id: key },
-    {
-      projection: {
-        atomicDocument: 1,
-        legacyInterestBatch: 1,
-        locSettlement: 1,
-        treasuryReserveTransfer: 1,
-      },
-    }
-  );
+  const record =
+    options.preloaded ??
+    (await bankMoneyMovesCollection<{
+      _id: string;
+      atomicDocument?: unknown;
+      legacyInterestBatch?: unknown;
+      locSettlement?: unknown;
+      treasuryReserveTransfer?: unknown;
+    }>(db).findOne(
+      { _id: key },
+      {
+        projection: {
+          atomicDocument: 1,
+          legacyInterestBatch: 1,
+          locSettlement: 1,
+          treasuryReserveTransfer: 1,
+        },
+      }
+    ));
   if (record?.locSettlement) {
     const { resumeLocSettlement } = await import("@/lib/lineOfCredit/settlement");
     return resumeLocSettlement(db, key);
@@ -927,7 +936,7 @@ export async function resumeSettlement(
     return resumeLegacyDepositInterest(db, key);
   }
   if (record?.atomicDocument) return resumeAtomicDocumentSettlement(db, key);
-  const moved = await resumeMoneyMove(db, key);
+  const moved = await resumeMoneyMove(db, key, options.preloaded);
   if (moved.status !== "applied") {
     return {
       status: moved.status === "rejected" ? "rejected" : "partial",
