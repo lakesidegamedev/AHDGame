@@ -29,11 +29,15 @@ function ask(request: object, data = folder("data")): Promise<Record<string, unk
   if (!existsSync(PYTHON))
     throw new Error("The statistics tools are not installed. Run scripts/economy-proof/setup.sh");
   return new Promise((resolve, reject) => {
-    const child = spawn(PYTHON, ["-I", path.join(__dirname, "stats", "estimate.py"), "run", data], {
-      stdio: ["pipe", "pipe", "pipe"],
-      // Left alone, the maths library starts a thread for every core of a shared machine.
-      env: { PATH: process.env.PATH, OPENBLAS_NUM_THREADS: "1" } as never,
-    });
+    const child = spawn(
+      PYTHON,
+      ["-I", "-B", path.join(__dirname, "stats", "estimate.py"), "run", data],
+      {
+        stdio: ["pipe", "pipe", "pipe"],
+        // Left alone, the maths library starts a thread for every core of a shared machine.
+        env: { PATH: process.env.PATH, OPENBLAS_NUM_THREADS: "1" } as never,
+      }
+    );
     let out = "";
     let failed = "";
     child.stdout.on("data", (part) => (out += part));
