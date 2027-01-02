@@ -194,6 +194,12 @@ export async function validateBillProvisions(
   const validatedEconomicSystemReformProvisions: EconomicSystemReformProvision[] = [];
   const validatedConstitutionalReformProvisions: ConstitutionalReformProvision[] = [];
   const validatedUpperChamberReformProvisions: UpperChamberReformProvision[] = [];
+  const amendmentRegionMode = rawProvisions.some(
+    (provision) => (provision as { type?: unknown } | null)?.type === "upper_chamber_reform"
+  )
+    ? (await gameStateCollection(db).findOne({ _id: "current" }, { projection: { regionMode: 1 } }))
+        ?.regionMode
+    : undefined;
   const validatedStimulusChecksProvisions: StimulusChecksProvision[] = [];
   const validatedPacContributionLawProvisions: PacContributionLawProvision[] = [];
   const validatedEuroAdoptionProvisions: EuroAdoptionProvision[] = [];
@@ -701,11 +707,7 @@ export async function validateBillProvisions(
           error: "An upper-chamber amendment can only be included in social bills.",
         };
       }
-      const gameState = await gameStateCollection(db).findOne(
-        { _id: "current" },
-        { projection: { regionMode: 1 } }
-      );
-      if (!upperChamberAmendmentAllowed(gameState?.regionMode)) {
+      if (!upperChamberAmendmentAllowed(amendmentRegionMode)) {
         return { ok: false, status: 409, error: UPPER_CHAMBER_AMENDMENT_RP_ERROR };
       }
       const checked = validateUpperChamberReformConfig((rawP as { config?: unknown }).config);

@@ -1,3 +1,4 @@
+import { UPPER_CHAMBER_RATIFICATION_MODELS } from "@/lib/countries/upperChamberRatificationModels";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 
 /**
@@ -278,9 +279,7 @@ export const CA_REQUIRED_PROVINCES = 7;
 export const CA_REQUIRED_POPULATION_SHARE = 0.5;
 
 export function ratificationModelForCountry(countryCode: string): RegionalRatificationModel {
-  if (countryCode === "US") return "us_states";
-  if (countryCode === "CA") return "ca_provinces";
-  return "regions_three_quarters";
+  return UPPER_CHAMBER_RATIFICATION_MODELS[countryCode] ?? "regions_three_quarters";
 }
 
 export function regionsThreeQuartersRequired(regionCount: number): number {
