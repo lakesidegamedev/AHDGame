@@ -48,3 +48,57 @@ it("starts the player CEO read while sector rebasing and trade reconciliation ar
   }
   expect((await inputs).ceoChars).toEqual([{ _id: ceoId, stats: { businessAcumen: 75 } }]);
 });
+
+it("starts the group tenure aggregate in parallel with corporations using explicit non-null match", async () => {
+  const mock = createMockDb();
+  const db = new MongoClient("mongodb://127.0.0.1:27017").db("unused");
+  vi.spyOn(db, "collection").mockImplementation(mock.collection);
+  const corpsGate = Promise.withResolvers<void>();
+  const tenureQuery = Promise.withResolvers<void>();
+  const directedId = new ObjectId();
+  const plainId = new ObjectId();
+  mock.collection("corporations").find.mockReturnValue({
+    toArray: async () => {
+      await corpsGate.promise;
+      return [{ _id: directedId, groupDirection: { objective: "profit" } }, { _id: plainId }];
+    },
+  });
+  const corporations = mock.collection("corporations");
+  corporations.aggregate.mockImplementation(() => {
+    tenureQuery.resolve();
+    return {
+      toArray: async () => [{ _id: directedId, count: 2, last: { startTurn: 3, endTurn: null } }],
+    };
+  });
+  const inputs = loadCorporationLookupInputs({
+    db,
+    gameState: null,
+    options: undefined,
+    embargoTurn: Promise.resolve(6),
+    gameConfigRead: Promise.resolve(null),
+    reconciliation: { tariffs: Promise.resolve(), embargoes: Promise.resolve() },
+  });
+  try {
+    await Promise.race([tenureQuery.promise, inputs]);
+    expect(corporations.aggregate).toHaveBeenCalledWith([
+      {
+        $match: {
+          $or: [
+            { groupDirection: { $exists: true, $ne: null } },
+            { groupReceiving: { $exists: true, $ne: null } },
+          ],
+        },
+      },
+      {
+        $project: {
+          count: { $size: { $ifNull: ["$ceoHistory", []] } },
+          last: { $arrayElemAt: [{ $ifNull: ["$ceoHistory", []] }, -1] },
+        },
+      },
+    ]);
+  } finally {
+    corpsGate.resolve();
+  }
+  const loaded = await inputs;
+  expect(loaded.loadedCorporations).toHaveLength(2);
+});

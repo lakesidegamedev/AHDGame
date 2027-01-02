@@ -468,7 +468,10 @@ async function processBondTurnInScope(
   const faceDue = config?.treasuryCashLedgerEnabled
     ? upcomingSovereignFace(activeBonds, turn + SOVEREIGN_ISSUANCE_INTERVAL_TURNS)
     : undefined;
-  const placementWork = placeUnsoldBondUnits(db, turn, now, faceDue);
+  const placementStartedAt = performance.now();
+  const placementWork = placeUnsoldBondUnits(db, turn, now, faceDue).finally(() => {
+    recordPhaseSubstep("load.placeUnsold.work", performance.now() - placementStartedAt);
+  });
   const maturityInputs = Promise.all([
     loadSovereignMaturityWave(db, dueSovereignBonds, placementWork, resetTreasuryTargets, faceDue),
     dueSovereignBonds.length > 0
@@ -476,19 +479,20 @@ async function processBondTurnInScope(
       : new Map<string, number>(),
   ]);
   void maturityInputs.catch(() => undefined);
-  const [corporations, placement] = await waitForBondWork([
-    frozenBondTurnInput<Corporation>(
-      db,
-      "corporations",
-      turn,
-      (tx) =>
-        activeBonds === prefetchedBonds && prefetchedCorps
-          ? prefetchedCorps
-          : loadBondCorporations(tx, activeBonds),
-      worldId
-    ),
-    placementWork,
-  ]);
+  const corpsStartedAt = performance.now();
+  const corporationsWork = frozenBondTurnInput<Corporation>(
+    db,
+    "corporations",
+    turn,
+    (tx) =>
+      activeBonds === prefetchedBonds && prefetchedCorps
+        ? prefetchedCorps
+        : loadBondCorporations(tx, activeBonds),
+    worldId
+  ).finally(() => {
+    recordPhaseSubstep("load.corporations.frozenInput", performance.now() - corpsStartedAt);
+  });
+  const [corporations, placement] = await waitForBondWork([corporationsWork, placementWork]);
   const { quoteContext, fxByCurrency, spreadStrengths } = pricing;
   steps.mark("load.corporationsAndPricing");
   const corpMap = new Map(corporations.map((c) => [c._id.toString(), c]));
