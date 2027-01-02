@@ -304,9 +304,11 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
   const avgWageLevel =
     context.corpWageWeight > 0 ? context.corpWageWeighted / context.corpWageWeight : 1;
   const moraleFactor = rdMoraleFactor(avgWageLevel);
+  const researchClimate =
+    context.context.lookups.researchClimateByCountry?.get(context.corp.countryId) ?? 1;
   const newRdScore = calcRdScoreAfterTurn(
     currentRdScore,
-    context.genericResearchSpend * TURNS_PER_DAY * moraleFactor
+    context.genericResearchSpend * TURNS_PER_DAY * moraleFactor * researchClimate
   );
   const rdScoreDelta = newRdScore - currentRdScore;
 
@@ -543,6 +545,7 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
     marketingStrength: currentMarketingStrength + marketingDelta,
     logisticsStrength: Math.round(newLogisticsStrength * 100) / 100,
     rdScore: Math.round(newRdScore * 100) / 100,
+    researchClimateFactor: researchClimate,
     dividendRate: context.payoutDividendRate,
     // Snapshot mirrors the DB field: home currency post-migration, ₳ pre-migration.
     // Escrow funding leaves the treasury this turn, so reflect it in the snapshot.
