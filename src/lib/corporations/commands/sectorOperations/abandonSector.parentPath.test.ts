@@ -35,6 +35,13 @@ function world(...corps: Corporation[]) {
   return memory;
 }
 
+function targetOf(memory: ReturnType<typeof createInMemoryDb>, id: ObjectId = subId): Corporation {
+  const docs = memory.collection("corporations").docs as unknown as Corporation[];
+  const found = docs.find((c) => c._id.equals(id));
+  if (!found) throw new Error("fixture corporation missing");
+  return found;
+}
+
 describe("parentSectorAbandonBarrier (unit rule)", () => {
   it("blocks a subsidiary's own open Competition Act case in this industry", async () => {
     const memory = world(
@@ -52,14 +59,14 @@ describe("parentSectorAbandonBarrier (unit rule)", () => {
     );
     const blocked = await parentSectorAbandonBarrier(
       memory as unknown as Db,
-      memory.collection("corporations").docs.find((c) => c._id.equals(subId)) as Corporation,
+      targetOf(memory),
       "energy"
     );
     expect(blocked).toContain("Competition Act");
 
     const otherIndustry = await parentSectorAbandonBarrier(
       memory as unknown as Db,
-      memory.collection("corporations").docs.find((c) => c._id.equals(subId)) as Corporation,
+      targetOf(memory),
       "retail"
     );
     expect(otherIndustry).toBeNull();
@@ -81,9 +88,7 @@ describe("parentSectorAbandonBarrier (unit rule)", () => {
         },
       })
     );
-    const target = memory
-      .collection("corporations")
-      .docs.find((c) => c._id.equals(subId)) as Corporation;
+    const target = targetOf(memory);
     expect(await parentSectorAbandonBarrier(memory as unknown as Db, target, "energy")).toContain(
       "Competition Act"
     );
@@ -105,9 +110,7 @@ describe("parentSectorAbandonBarrier (unit rule)", () => {
         },
       })
     );
-    const target = memory
-      .collection("corporations")
-      .docs.find((c) => c._id.equals(subId)) as Corporation;
+    const target = targetOf(memory);
     expect(await parentSectorAbandonBarrier(memory as unknown as Db, target, "energy")).toBeNull();
   });
 
@@ -124,9 +127,7 @@ describe("parentSectorAbandonBarrier (unit rule)", () => {
         },
       })
     );
-    const target = memory
-      .collection("corporations")
-      .docs.find((c) => c._id.equals(subId)) as Corporation;
+    const target = targetOf(memory);
     expect(await parentSectorAbandonBarrier(memory as unknown as Db, target, "energy")).toContain(
       "merger review"
     );
@@ -146,9 +147,7 @@ describe("parentSectorAbandonBarrier (unit rule)", () => {
       }),
       parent()
     );
-    const own = withOwnOrder
-      .collection("corporations")
-      .docs.find((c) => c._id.equals(subId)) as Corporation;
+    const own = targetOf(withOwnOrder);
     expect(
       await parentSectorAbandonBarrier(withOwnOrder as unknown as Db, own, "energy")
     ).toContain("give up control");
@@ -165,9 +164,7 @@ describe("parentSectorAbandonBarrier (unit rule)", () => {
         },
       })
     );
-    const target = ancestorOrder
-      .collection("corporations")
-      .docs.find((c) => c._id.equals(subId)) as Corporation;
+    const target = targetOf(ancestorOrder);
     expect(
       await parentSectorAbandonBarrier(ancestorOrder as unknown as Db, target, "energy")
     ).toBeNull();
@@ -175,9 +172,7 @@ describe("parentSectorAbandonBarrier (unit rule)", () => {
 
   it("allows a clean chain", async () => {
     const memory = world(sub(), parent());
-    const target = memory
-      .collection("corporations")
-      .docs.find((c) => c._id.equals(subId)) as Corporation;
+    const target = targetOf(memory);
     expect(await parentSectorAbandonBarrier(memory as unknown as Db, target, "energy")).toBeNull();
   });
 });
