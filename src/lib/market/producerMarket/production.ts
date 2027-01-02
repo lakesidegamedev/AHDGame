@@ -50,7 +50,6 @@ import {
 } from "./wideEconomyRules";
 import { markCompetitiveHomeCountryFirst } from "./publicHomeFirstRules";
 import { laneKeyOf } from "./laneKey";
-import { householdSpendBase } from "./householdSpendRules";
 import { expectedInputUnitPrice, salesFundedPlantShares } from "./salesAdvanceRules";
 import {
   addStageTiming,
@@ -472,17 +471,7 @@ export function advanceProducerEconomy(
   }
   const buying = (orders: readonly PurchaseOrder[]) =>
     excludedBuyers.size > 0 ? orders.filter((o) => !excludedBuyers.has(o.accountId)) : orders;
-  const householdBudgetCash = (household: { accountId: string; spendFraction: number }) => {
-    const held = cash.get(household.accountId)!;
-    return input.householdIncomeSpend
-      ? householdSpendBase({
-          cash: held,
-          income: credits.get(household.accountId) ?? 0,
-          spendFraction: household.spendFraction,
-          savingsDrawShare: input.householdIncomeSpend.savingsDrawShare,
-        })
-      : held;
-  };
+  const householdBudgetCash = (household: { accountId: string }) => cash.get(household.accountId)!;
   const householdIds = new Set<string>();
   let consumerOrders = input.externalOrders ? input.externalOrders.slice() : [];
   // Stores resell goods to the households of their own state. Capacity is what

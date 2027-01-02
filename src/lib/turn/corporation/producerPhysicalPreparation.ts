@@ -160,10 +160,6 @@ export type ProducerPhysicalEnv = Pick<
   /** gameConfig.producerOwnSitesFirstStage >= 1: own sites take own output first, nearest first. */
   ownSitesFirst?: boolean;
   electricityNetworkMode?: import("@/lib/electricityNetwork/rules/types").ElectricityNetworkMode;
-  /** Share of unfilled public budget kept per line for next turn (0 = off). */
-  publicCarryShare?: number;
-  /** gameConfig.producerPublicCarryReleaseStage >= 1: release carry over several turns. */
-  publicCarryRelease?: boolean;
   /** gameConfig.wideEconomyStage >= 1: every plant-country state gets a wider-economy buyer. */
   wideEconomyStage?: number;
   /** gameConfig.wideEconomySurplusStage: >= 1 (absent = 1) the buyer grows on oversupplied lanes. */
@@ -181,9 +177,7 @@ export type ProducerPhysicalEnv = Pick<
   wideEconomyPricingStage?: number;
   /** gameConfig.fiscalScaleStage: >= 2 pays public buyers from Treasury cash instead of minting. */
   fiscalScaleStage?: number;
-  /** gameConfig.producerProcurementSpillStage share: leftover public funding paid to households (0 = off). */
-  procurementSpillShare?: number;
-  /** gameConfig.producerWageShareStage target: wage share of value added a plant moves toward (0 or absent = off). */
+  /** gameConfig.producerWageShareTarget while producerLabourWageStage is on: wage share of value added a plant moves toward (0 or absent = off). */
   wageShareTarget?: number;
   /** gameConfig.producerWageShareSurplusCap: largest share of surplus after base wages the raise takes. */
   wageShareSurplusCap?: number;
@@ -273,10 +267,6 @@ export type ProducerPhysicalEnv = Pick<
   salesAdvanceRevenueShare?: number;
   /** gameConfig.producerZombieRestartStage >= 1: idle plants with no sales may run a restart probe. */
   restartProbes?: boolean;
-  /** gameConfig.producerHouseholdIncomeSpendStage >= 1: households spend from income (householdSpendRules). */
-  householdIncomeSpendStage?: number;
-  /** gameConfig.producerHouseholdSavingsDrawShare: share of savings spent a turn (default 0.3). */
-  householdSavingsDrawShare?: number;
   /** gameConfig.producerAskBuyerTieStage >= 1: near-equal-profit asks prefer the price more buyers can pay. */
   askBuyerTieStage?: number;
   /** gameConfig.producerSellerPreferenceStage: >= 1 free-choice orders lean toward cheaper sellers; >= 2 also weighs brand and quality. */

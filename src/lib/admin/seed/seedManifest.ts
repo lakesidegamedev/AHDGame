@@ -291,22 +291,10 @@ const REFERENCE: CollectionEntry[] = [
       "One document per world: the wider-economy buyer's per-good units and each state's real GDP at the turn it was switched on, read every turn it runs. Wiped on reset.",
   },
   {
-    name: "producerPublicCarry",
-    category: "runtime",
-    notes:
-      "Kept public funding per country and budget line, one document per world and turn, read at the next turn by _id and upserted at close. Wiped on reset.",
-  },
-  {
     name: "producerOpenings",
     category: "runtime",
     notes:
       "One record per applied producer opening conversion (keyed by plan digest): reconciliation and the non-cash opening adjustments it made.",
-  },
-  {
-    name: "offTypeHandovers",
-    category: "runtime",
-    notes:
-      "Per-turn receipts for market recovery stage 5: one row per (turn, sector) AI off-type plant handover, advanced pending -> debited -> moved -> done so a retried turn resumes without repeating a money leg.",
   },
   { name: "unionLeaderVotes", category: "runtime" },
   { name: "unionOrganizers", category: "runtime" },

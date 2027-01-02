@@ -55,7 +55,6 @@ function provenance() {
       brandLoyalty: false,
       brandLoyaltySlice: false,
       sectorQuality: false,
-      demographicsDemand: false,
       macroGrowth: false,
       allFeatureFlags: false,
     }),
@@ -150,7 +149,6 @@ describe("buildWorldsimFeatureManifest", () => {
       brandLoyalty: false,
       brandLoyaltySlice: false,
       sectorQuality: false,
-      demographicsDemand: false,
       macroGrowth: false,
       allFeatureFlags: true,
     });
@@ -174,7 +172,6 @@ describe("buildWorldsimFeatureManifest", () => {
           brandLoyalty: false,
           brandLoyaltySlice: false,
           sectorQuality: false,
-          demographicsDemand: false,
           macroGrowth: false,
           allFeatureFlags: true,
         })

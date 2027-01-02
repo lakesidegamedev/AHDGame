@@ -60,7 +60,6 @@ export const marketSettingsSchema = z.object({
   marketCoverageIntervention: economicInterventionPlanSchema.optional(),
   nppFragileMarketSupplyEnabled: z.boolean().optional(),
   fragileMarketSupplyIntervention: economicInterventionPlanSchema.optional(),
-  demographicsDemandEnabled: z.boolean().optional(),
   nppCorpsAttackable: z.boolean().optional(),
   // Structural extraction-shortage stabilizer (audit t873): lifts per-resource
   // extraction supply via EXTRACTION_OUTPUT_SCALE to neutralize the chronic
@@ -220,7 +219,6 @@ export async function changeMarketSettings(request: Request, operator: string) {
       marketCoverageIntervention,
       nppFragileMarketSupplyEnabled,
       fragileMarketSupplyIntervention,
-      demographicsDemandEnabled,
       nppCorpsAttackable,
       extractionOutputScaleEnabled,
       extractionRebalanceEnabled,
@@ -257,7 +255,6 @@ export async function changeMarketSettings(request: Request, operator: string) {
       marketCoverageIntervention?: EconomicInterventionPlan;
       nppFragileMarketSupplyEnabled?: boolean;
       fragileMarketSupplyIntervention?: EconomicInterventionPlan;
-      demographicsDemandEnabled?: boolean;
       nppCorpsAttackable?: boolean;
       extractionOutputScaleEnabled?: boolean;
       extractionRebalanceEnabled?: boolean;
@@ -462,8 +459,6 @@ export async function changeMarketSettings(request: Request, operator: string) {
         governorSet.nppFragileMarketSupplyIntervention = fragileMarketSupplyIntervention;
       }
     }
-    if (typeof demographicsDemandEnabled === "boolean")
-      governorSet.demographicsDemandEnabled = demographicsDemandEnabled;
     if (typeof nppCorpsAttackable === "boolean")
       governorSet.nppCorpsAttackable = nppCorpsAttackable;
     if (typeof extractionOutputScaleEnabled === "boolean")

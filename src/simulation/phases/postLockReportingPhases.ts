@@ -220,7 +220,6 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
             newTurn,
             longHorizonCtx ?? undefined,
             context.config?.privateBankingEnabled === true,
-            context.config?.marketAdjustmentStage ?? 0,
             context.config?.consumerInflationExpectationsEnabled === true
           );
           phaseResults.approvalSnapshot = { countriesProcessed: result?.countriesProcessed ?? 0 };

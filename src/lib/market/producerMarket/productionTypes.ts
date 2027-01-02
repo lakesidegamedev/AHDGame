@@ -106,13 +106,6 @@ export type ProducerEconomyInput = {
    */
   restartProbes?: boolean;
   /**
-   * Households spend from income (householdSpendRules, producerHouseholdIncomeSpendStage):
-   * each wallet's basket budget is its spend share of this turn's wages plus a
-   * draw share of the rest of its cash, instead of the spend share of all its
-   * cash. Absent = off.
-   */
-  householdIncomeSpend?: { savingsDrawShare: number };
-  /**
    * Record, per product, the value of own-site deliveries for a company whose
    * own sites were left short of that good: the lower of their highest bid and
    * the output's reference, never under the ask (producerCaptiveDeliveryStage >= 2).

@@ -45,7 +45,6 @@ import { producerMarketShadowStateCollection } from "./producerMarketShadowState
 import { producerMarketShadowsCollection } from "./producerMarketShadows";
 import { producerOpeningsCollection } from "./producerOpenings";
 import { producerPathClaimsCollection } from "./producerPathClaims";
-import { producerPublicCarryCollection } from "./producerPublicCarry";
 import { productAdvertisingAllocationsCollection } from "./productAdvertisingAllocations";
 import { productAdvertisingClearancesCollection } from "./productAdvertisingClearances";
 import { productAdvertisingClearingCollection } from "./productAdvertisingClearing";
@@ -140,7 +139,6 @@ const adapters: [name: string, open: (source: CollectionSource) => unknown][] = 
   ["producerMarketShadows", producerMarketShadowsCollection],
   ["producerOpenings", producerOpeningsCollection],
   ["producerPathClaims", producerPathClaimsCollection],
-  ["producerPublicCarry", producerPublicCarryCollection],
   ["productAdvertisingAllocations", productAdvertisingAllocationsCollection],
   ["productAdvertisingClearances", productAdvertisingClearancesCollection],
   ["productAdvertisingClearing", productAdvertisingClearingCollection],

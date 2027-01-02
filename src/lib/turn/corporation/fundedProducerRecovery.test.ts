@@ -123,7 +123,6 @@ function host(f: ReturnType<typeof fixture>) {
     treasuryFunded: null,
     openingShareByCountry: undefined,
     shortageOn: false,
-    carryShare: 0,
     tariffScopes: [],
     tariffCollector: new Map(),
     input,

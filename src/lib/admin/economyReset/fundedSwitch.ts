@@ -22,7 +22,6 @@ export function fundedSwitchGameConfigUpdate(currentTurn: number) {
     throw new Error("The funded switch needs a whole, non-negative turn number");
   return {
     $set: {
-      marketRecoveryStage: 0,
       producerMarketLiveFromTurn: currentTurn + 1,
       producerDemandPlanStage: 1,
       producerLowUseCostStage: 1,

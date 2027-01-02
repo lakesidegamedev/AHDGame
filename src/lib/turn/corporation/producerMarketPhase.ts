@@ -144,7 +144,6 @@ export async function runCorporationProducerMarket(
       | "salesAdvanceAtClearing"
       | "salesAdvanceRevenueShare"
       | "restartProbes"
-      | "householdIncomeSpend"
       | "captiveShortValue"
       | "shortageAsk"
       | "importTariffs"

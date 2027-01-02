@@ -18,7 +18,6 @@ vi.mock("@/lib/market/featureFlag", async (importOriginal) => {
     // that hits gameConfig must be stubbed here or processCommodityPriceTurn
     // throws "db.collection(...).findOne is not a function".
     getMarketSystemMode: vi.fn((config) => Promise.resolve(config?.marketSystemMode ?? "off")),
-    getDemographicsDemandEnabled: vi.fn().mockResolvedValue(false),
     getExtractionOutputScaleEnabled: vi.fn().mockResolvedValue(false),
   };
 });

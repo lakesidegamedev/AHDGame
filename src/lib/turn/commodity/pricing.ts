@@ -37,7 +37,6 @@ import {
   tradeInclusiveCountryBook,
 } from "./rules/fundedCountryPricing";
 import { COMMODITY_FIX_STAGE, commodityFixStageActive } from "@/lib/market/commodityFixStages";
-import { dampedMemoryMultiplier } from "@/lib/market/marketRecoveryStages";
 import { administeredNationalPrice, dualTrackPrice } from "@/lib/economy/administeredPricing";
 import { isPlannedEconomy, plannedShare } from "@/lib/economy/rules/commandEconomy";
 import { buildReachableBooks } from "@/lib/trade/reachableBook";
@@ -108,8 +107,6 @@ export interface CommodityPricingContext {
   laneClearingPrices?: Readonly<Record<string, number>>;
   /** Funded price pace (gameConfig.producerPriceMaxMove / producerPriceMaxMultiplier). */
   fundedPricePace?: FundedPricePace;
-  /** Market recovery stage; stages 3 and 4 damp price memory. */
-  marketRecoveryStage?: number;
   commandEconomyEnabled: boolean;
   priceCurrentYear: number | null;
   freightRampFraction: number;
@@ -175,7 +172,6 @@ export function priceCommodity(
     fundedPricing,
     laneClearingPrices,
     fundedPricePace,
-    marketRecoveryStage,
     commandEconomyEnabled,
     priceCurrentYear,
     freightRampFraction,
@@ -288,20 +284,14 @@ export function priceCommodity(
   // so producers are not structurally forced below cost. See
   // src/lib/market/costPassThrough.ts for the full rationale (the 62%-of-
   // farms-negative incident).
-  // Market recovery stages 3 and 4 damp the memory terms in price formation
-  // only; the persisted scarcity multipliers keep integrating unchanged.
-  const costMult = dampedMemoryMultiplier(
-    costPassThroughMultiplier(commodity, laggedRatios),
-    marketRecoveryStage
-  );
+  const costMult = costPassThroughMultiplier(commodity, laggedRatios);
   const nominalBasePrice = basePrice * commodityNominalPriceIndex;
   // Country-scoped effective base: the country's own reachable-scarcity
   // multiplier when it has one, the world base otherwise. Every
   // country-scoped leg (national, wide, regional, administered) reads this
   // so a country's price level carries ITS market's scarcity memory.
   const effBaseFor = (countryId: string | undefined): number => {
-    const raw = countryId != null ? scarcityMultByCountry[countryId] : undefined;
-    const m = raw != null ? dampedMemoryMultiplier(raw, marketRecoveryStage) : undefined;
+    const m = countryId != null ? scarcityMultByCountry[countryId] : undefined;
     return m != null ? Math.round(nominalBasePrice * m * costMult * 100) / 100 : effBasePrice;
   };
   const priceKnee = getPriceSoftKnee(commodity);
@@ -311,7 +301,7 @@ export function priceCommodity(
   const globalResult = computeGlobalCommodityPrice({
     realBasePrice: basePrice,
     nominalIndex: commodityNominalPriceIndex,
-    scarcityMultiplier: dampedMemoryMultiplier(scarcityMult, marketRecoveryStage),
+    scarcityMultiplier: scarcityMult,
     costPassThroughMultiplier: costMult,
     supply: globalBal.supply,
     demand: globalBal.demand,
