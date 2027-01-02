@@ -101,22 +101,31 @@ export async function frozenBondTurnInput<T extends Document>(
     });
     const chunks = groups.flat();
     recordPhaseSubstep(`load.frozenInput.${name}.encode`, performance.now() - encodeStartedAt);
-    if (chunks.length)
+    if (chunks.length) {
+      const bulkWriteStartedAt = performance.now();
       await bankMoneyMovesCollection<Document & { _id: string }>(rootDb).bulkWrite(
         chunks.map(({ _id, ...chunk }) => ({
           updateOne: { filter: { _id }, update: { $setOnInsert: chunk }, upsert: true },
         })),
         { ordered: false, writeConcern: { w: "majority" } }
       );
+      recordPhaseSubstep(
+        `load.frozenInput.${name}.bulkWrite`,
+        performance.now() - bulkWriteStartedAt
+      );
+    }
     const candidateKeys = chunks.map((chunk) => chunk._id);
+    const settleStartedAt = performance.now();
     keys = await withTurnValueSettlement(db, phase, turn, async () => candidateKeys, {
       sourceKey: String(turn),
       expectedWorldId: world,
     });
+    recordPhaseSubstep(`load.frozenInput.${name}.settle`, performance.now() - settleStartedAt);
     if (keys === candidateKeys) return values;
   }
   if (!Array.isArray(keys)) throw new Error("Frozen bond servicing input requires reconciliation");
   if (keys.length === 0) return [];
+  const decodeStartedAt = performance.now();
   const chunks = await bankMoneyMovesCollection<FrozenBondInputChunk<T>>(rootDb)
     .find({ _id: { $in: keys } }, { projection: { compressedValues: 1, values: 1 } })
     .toArray();
@@ -128,6 +137,7 @@ export async function frozenBondTurnInput<T extends Document>(
       return decodeChunkValues(row);
     })
   );
+  recordPhaseSubstep(`load.frozenInput.${name}.decode`, performance.now() - decodeStartedAt);
   return decoded.flat();
 }
 
