@@ -188,4 +188,50 @@ describe("mergeCorporationCashOps conflict fallbacks", () => {
     const ops = [op({ $set: { a: 1 } }), op({ $inc: { b: 2 } })];
     expect(mergeCorporationCashOps(ops)).toEqual([op({ $set: { a: 1 }, $inc: { b: 2 } })]);
   });
+
+  it("detects dotted-prefix overlap across an unrelated hyphenated neighbor", () => {
+    const ops = [op({ $set: { a: 1, "a-b": 2 } }), op({ $inc: { "a.c": 3 } })];
+    expect(mergeCorporationCashOps(ops)).toEqual(ops);
+  });
+
+  it("leaves a document unmerged when a guarded op overlaps an ancestor or descendant path", () => {
+    const childGuarded = [
+      op({ $set: { a: { x: 1 } } }),
+      {
+        updateOne: {
+          filter: { _id: id, guard: true },
+          update: { $inc: { "a.x": 1 } },
+        },
+      },
+      op({ $set: { b: 2 } }),
+    ];
+    expect(mergeCorporationCashOps(childGuarded)).toEqual(childGuarded);
+
+    const parentGuarded = [
+      op({ $inc: { "a.x": 1 } }),
+      {
+        updateOne: {
+          filter: { _id: id, guard: true },
+          update: { $set: { a: {} } },
+        },
+      },
+      op({ $set: { b: 2 } }),
+    ];
+    expect(mergeCorporationCashOps(parentGuarded)).toEqual(parentGuarded);
+  });
+
+  it("treats distinct ObjectId instances with the same hex and matching nested objects as equal", () => {
+    const oidHex = "6acfed51c94e7a1e6770b781";
+    const ops = [
+      op({ $set: { ref: new ObjectId(oidHex), meta: { nested: [1, { k: "v" }] } } }),
+      {
+        updateOne: {
+          filter: { _id: id, guard: true },
+          update: { $set: { ref: new ObjectId(oidHex), meta: { nested: [1, { k: "v" }] } } },
+        },
+      },
+      op({ $inc: { count: 1 } }),
+    ];
+    expect(mergeCorporationCashOps(ops)).toHaveLength(2);
+  });
 });

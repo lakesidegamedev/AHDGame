@@ -15,6 +15,9 @@ vi.mock("@/lib/financialTxLog/emit", () => ({ emitTx: vi.fn() }));
 vi.mock("@/lib/currency/corporationCapital", () => ({
   anchorToCorpLiquidCapital: (a: number) => a,
   corpLiquidCapitalToAnchor: (a: number) => a,
+  fxRateForCorpFromMap: vi.fn((_corp: unknown, rates: ReadonlyMap<string, number>) => {
+    return rates.get("USD") ?? 1;
+  }),
   getCorpFxRate: vi.fn().mockResolvedValue(1),
   resolveCorpLiquidCurrencyCode: () => "USD",
 }));
@@ -24,6 +27,7 @@ vi.mock("@/lib/market/featureFlag", () => ({
 }));
 vi.mock("../corpMarketShare", () => ({ loadIndustryBasis: vi.fn() }));
 vi.mock("./divestiture", () => ({
+  controlChildrenFromCorporations: vi.fn(() => new Map()),
   loadControlChildren: vi.fn().mockResolvedValue(new Map()),
   controlledGroupIds: vi.fn(),
   settleDivestitureIfSatisfied: vi.fn().mockResolvedValue(false),
@@ -390,6 +394,24 @@ describe("fineOverdueDivestitures", () => {
     });
     expect(loadControlChildren).not.toHaveBeenCalled();
     expect(loadIndustryBasis).not.toHaveBeenCalled();
+  });
+
+  it("reuses provided lookups for control children, industry basis, and fx rates", async () => {
+    const { db } = makeDb({ overdue: [overdueCorp] });
+    const lookups = {
+      corporations: [overdueCorp as never],
+      stateCountryMap: new Map([["st-1", "US"]]),
+      exchangeRatesByCurrency: new Map([["USD" as const, 2]]),
+      corpById: new Map(),
+    };
+    expect(await fineOverdueDivestitures(db, 200, lookups)).toEqual({
+      fined: 1,
+      cleared: 0,
+      totalAnchor: 50,
+    });
+    expect(loadControlChildren).not.toHaveBeenCalled();
+    expect(getCorpFxRate).not.toHaveBeenCalled();
+    expect(loadIndustryBasis).toHaveBeenCalledWith(db, "US", ["steel"], false, lookups);
   });
 
   it("fines on the whole controlled group's revenue, not just the parent's", async () => {

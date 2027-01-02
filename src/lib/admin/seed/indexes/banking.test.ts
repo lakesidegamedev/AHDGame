@@ -59,6 +59,22 @@ describe("seedBankingIndexes", () => {
             partialFilterExpression: { status: { $in: ["open", "partial"] } },
           },
         },
+        {
+          collection: "bankMoneyMoves",
+          key: { status: 1, createdAt: 1, turn: 1 },
+          options: {
+            name: "bankMoneyMoves_open_createdAt_turn",
+            partialFilterExpression: { status: { $in: ["open", "partial"] } },
+          },
+        },
+        {
+          collection: "corporations",
+          key: { "bankCharter.resolutionClaimedTurn": 1 },
+          options: {
+            name: "corporations_bankCharter_resolutionClaimedTurn",
+            partialFilterExpression: { "bankCharter.resolutionClaimedTurn": { $exists: true } },
+          },
+        },
       ])
     );
   });
