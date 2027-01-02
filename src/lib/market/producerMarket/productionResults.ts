@@ -525,8 +525,11 @@ export function buildProducerOperatingResults({
           unsoldWithinLimitUnits = spare;
           if (unsoldIdx) unsoldAboveLimitUnits = Math.max(0, unsoldIdx.totalUnits - spare);
           const demands = plantDemands(orders[k]);
-          ordersFilled =
-            inputCut && demands.length === 0 && stockUnits + boughtUnits + spare >= need;
+          if (inputCut && demands.length === 0) {
+            ordersFilled = stockUnits + boughtUnits + spare >= need;
+            // All it ordered arrived, so scraps left on sale are no delivery failure.
+            if (!ordersFilled) unsoldWithinLimitUnits = 0;
+          }
           // Only a plant whose own orders went unfilled can name a specific
           // reason; a gap from stock alone keeps the inference above.
           if (demands.length > 0) {
@@ -588,11 +591,10 @@ export function buildProducerOperatingResults({
       if (ordersFilled)
         filledNeeds.push({ receipt, runUnits: Math.min(need, produced * recipe.unitsPerOutput) });
     }
-    // The input that held the run back has to be on show before the others are
-    // cleared, so a run cut by inputs never reads as having had everything.
-    if (receipts.some((receipt) => receipt.commodity === binding && receipt.missingUnits > 0))
-      for (const { receipt, runUnits } of filledNeeds)
-        if (receipt.commodity !== binding) needOnlyForRun(receipt, runUnits);
+    // Another input has to stay short before these are cleared, so a run cut by
+    // inputs never reads as having had everything.
+    if (receipts.filter((receipt) => receipt.missingUnits > 0).length > filledNeeds.length)
+      for (const { receipt, runUnits } of filledNeeds) needOnlyForRun(receipt, runUnits);
     return { receipts, binding, bindingRecipe };
   };
   // The run's sales pay the wages and site bills it deferred, pro rata, before

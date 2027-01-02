@@ -2409,6 +2409,10 @@ describe("which input a held-back plant is short of", () => {
   it("names both inputs when both are scarce", () => {
     const result = run(30, 40);
     expect(result.inputReceipts!.every((receipt) => receipt.missingUnits > 0)).toBe(true);
+    expect(result.inputReceipts!.map((receipt) => receipt.blocker)).toEqual([
+      "sold_out",
+      "sold_out",
+    ]);
   });
 });
 
