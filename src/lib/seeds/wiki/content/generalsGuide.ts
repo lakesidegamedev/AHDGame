@@ -22,7 +22,7 @@ A general starts at Brigadier with 4 skill points. They earn experience (XP) fro
 | Tenure points | 1 per 24 turns, lifetime cap 20 |
 | Post-Field-Marshal points | 1 per 200 XP past 740, lifetime cap 15 |
 | Maximum lifetime points | 55, against 115 trait nodes |
-| Cost of a trait node | Set per node, 1 point for a basic up to 4 for a capstone |
+| Cost of a trait node | 1 point, for every node |
 | Command fit | 50 + 8 per rank + 2 per trained trait, kept between 40 and 98 |
 
 ### One general, start to finish
@@ -80,7 +80,7 @@ The measure is deliberately "one average formation," not the front's total. Othe
 
 ## Skill points
 
-Points are the currency you spend on traits. **Each trait node has its own cost**, from 1 point for a basic node up to 4 for a capstone, so the whole budget is legible.
+Points are the currency you spend on traits. **Every trait node costs 1 point**, from the first node to the last, so 4 points buys 4 traits.
 
 \`\`\`wiki-chart
 general-skill-point-sources
