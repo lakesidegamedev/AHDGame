@@ -456,7 +456,7 @@ export default function FinancialsTab({
                         amount={cost(financials.dominanceCost ?? 0)}
                         pct={pctOf(financials.dominanceCost ?? 0)}
                         note="Included in sector maintenance"
-                        title="Extra running cost in states where you hold more than half of a sector. It applies to sites in those states only."
+                        title="Extra running cost in states where you hold more than half of a sector. It applies to sites in those states only, and goes to the national Treasury."
                       />
                     )}
                     {(financials.groupSupplyRebateReceived ?? 0) > 0 && (

@@ -1,6 +1,7 @@
 /**
- * What governments keep of the monopoly charge: the charge taken at the sites in
- * a country, less what smaller rivals there were paid out of it. Pure.
+ * What governments keep of the charges for dominating a market: the monopoly
+ * charge and the dominance cost taken at the sites in a country, less what
+ * smaller companies there were paid out of them. Pure.
  */
 import type { RevenueEffectLine } from "./revenueEffects";
 
@@ -21,10 +22,11 @@ export function addMonopolyCharge(
   site: {
     countryId: string;
     effects: readonly RevenueEffectLine[] | undefined;
+    dominanceCost: number | undefined;
     rivalPayout: number | undefined;
   }
 ): void {
-  const charged = monopolyChargePaid(site.effects);
+  const charged = monopolyChargePaid(site.effects) + positive(site.dominanceCost);
   const paidToRivals = positive(site.rivalPayout);
   if (charged <= 0 && paidToRivals <= 0) return;
   const row = totals.get(site.countryId) ?? { charged: 0, paidToRivals: 0 };

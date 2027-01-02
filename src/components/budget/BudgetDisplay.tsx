@@ -412,9 +412,9 @@ export function BudgetDisplay({
 
       {(revenue.monopolyCharge ?? 0) > 0 && (
         <p className="text-body-sm text-muted">
-          Monopoly charge: {f(revenue.monopolyCharge ?? 0)} a year, paid by dominant companies
-          straight into Treasury cash after smaller rivals get their share, and not counted in the
-          revenue total above.
+          Monopoly charges and dominance costs: {f(revenue.monopolyCharge ?? 0)} a year, paid by
+          dominant companies straight into Treasury cash after smaller companies get their share,
+          and not counted in the revenue total above.
         </p>
       )}
 

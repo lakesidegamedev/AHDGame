@@ -264,6 +264,7 @@ function prepareProcessCorporationAccount(
       addMonopolyCharge(context.monopolyChargeByCountry, {
         countryId: r.countryId,
         effects: fundedResult.fundedRevenueEffects,
+        dominanceCost: fundedResult.costParts.dominanceCost,
         rivalPayout: fundedResult.fundedRivalPayout,
       });
     // Weight worker morale (wageLevel) by sector revenue for the R&D factor.
