@@ -554,7 +554,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
                       </div>
                       <div
                         className="flex flex-col px-4 py-2.5"
-                        title="CEO-set output level (−25% to +25%); the active level trends toward the target at 1 point per turn. Sustained negative production erodes profit margins over time."
+                        title="CEO-set output level (−25% to +25%); the active level trends toward the target at 5 points per turn. Sustained negative production erodes profit margins over time."
                       >
                         <span className="text-body-sm font-medium text-muted mb-1">
                           Production policy

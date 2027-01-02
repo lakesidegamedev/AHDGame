@@ -20,7 +20,7 @@ interface RouteParams {
 /**
  * POST /api/corporations/[id]/sectors/[sectorId]/policy
  * Set the CEO-directed production policy target for a sector.
- * The active level trends toward this target at 1 point per turn.
+ * The active level trends toward this target at 5 points per turn.
  * Available to the CEO or operations officer. No cooldown.
  */
 export async function setSectorPolicy(request: Request, { params }: RouteParams) {

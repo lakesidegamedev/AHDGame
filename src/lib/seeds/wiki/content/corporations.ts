@@ -28,7 +28,7 @@ The numbers that matter most, in one place:
 | Overhead cap (marketing, logistics, R&D, salary) | 150% of daily sector revenue |
 | CEO salary cap | 1.25 times daily sector revenue |
 | Dividend rate | 0% to 25% of after-tax income |
-| Production policy | -25 to +25, moving 1 step per turn |
+| Production policy | -25 to +25, moving 5 points per turn |
 | Shareholder votes | 24 turns, can end early |
 | Merger review referral | 75% / 60% / 50% / 40% combined share, by the country's competition law |
 

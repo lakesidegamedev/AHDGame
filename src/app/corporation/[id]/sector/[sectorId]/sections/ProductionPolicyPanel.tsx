@@ -1,7 +1,7 @@
 "use client";
 
 import { Slider } from "@/components/ui/Slider";
-import { getPolicyEffectInfo } from "@/lib/utils/productionPolicy";
+import { getPolicyEffectInfo, PRODUCTION_POLICY_STEP_PER_TURN } from "@/lib/utils/productionPolicy";
 import type { SectorData } from "../types";
 
 interface ProductionPolicyPanelProps {
@@ -30,7 +30,8 @@ export default function ProductionPolicyPanel({
       <h2 className="mb-1 text-heading font-bold text-foreground">Production policy</h2>
       <p className="text-body-sm text-muted mb-4">
         Output intensity level. High policy favors output over input efficiency; low policy
-        aggressively cuts input costs. Trends toward target at 1 point per turn.
+        aggressively cuts input costs. Moves toward the target by {PRODUCTION_POLICY_STEP_PER_TURN}{" "}
+        points per turn.
       </p>
       <div className="flex items-center gap-3 mb-2">
         <span className="text-body-sm text-muted w-24">

@@ -895,7 +895,7 @@ export default function CeoOperationsTable({
                   )}
                   <Th
                     align="right"
-                    title="Output target (-25 to +25). Active level moves 1 point per turn toward target."
+                    title="Output target (-25 to +25). Active level moves 5 points per turn toward target."
                   >
                     Output
                   </Th>

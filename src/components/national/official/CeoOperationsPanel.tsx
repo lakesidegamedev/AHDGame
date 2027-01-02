@@ -875,7 +875,7 @@ function SectorOpsRow({
         <div className="text-body-sm font-medium text-foreground">Production</div>
         <p className="text-body-sm text-muted">
           Set a target output level ({PRODUCTION_MIN}% to +{PRODUCTION_MAX}%). The active level
-          trends toward the target by 1 point per turn. Higher output raises revenue and commodity
+          trends toward the target by 5 points per turn. Higher output raises revenue and commodity
           supply; lower output reduces them and cuts input demand.
         </p>
         {/* Live effect of the drafted target */}
