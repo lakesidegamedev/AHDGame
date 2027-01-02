@@ -53,7 +53,6 @@ vi.mock("./spending", () => ({
 
 vi.mock("./debt", () => ({
   processAnnualDebt: vi.fn(),
-  resolveDebtCeilingCrisis: vi.fn(),
   getDebtThreshold: vi.fn(),
 }));
 
@@ -86,7 +85,7 @@ import {
   calculateStateSpending,
   calculateStateSpendingDetail,
 } from "./spending";
-import { processAnnualDebt, resolveDebtCeilingCrisis, getDebtThreshold } from "./debt";
+import { processAnnualDebt, getDebtThreshold } from "./debt";
 import { processFormulaGrants, updateStateGrantRevenue } from "./grants";
 import { calculateCountryInflation } from "./inflation";
 import { restructureForInterestSpiral } from "@/lib/sovereignDefault/interestSpiralRestructure";
@@ -679,7 +678,7 @@ describe("processFiscalYear", () => {
     }
   );
 
-  it("raises the US ceiling and clears the crisis flag when the stock breaches it", async () => {
+  it("raises the US ceiling when the stock breaches it", async () => {
     vi.mocked(processAnnualDebt).mockResolvedValue({
       interestPayment: 880_000_000_000,
       newPrincipal: 32_000_000_000_000, // exceeds $31.4T ceiling
@@ -692,7 +691,6 @@ describe("processFiscalYear", () => {
     const db = makeDb({});
     await processFiscalYear(db as unknown as Db, 2026, 600);
 
-    expect(resolveDebtCeilingCrisis).toHaveBeenCalledWith(db);
     const ceilingWrite = db._federalBudgetUpdateOne.mock.calls.find(
       (c: unknown[]) => "debt.ceiling" in ((c[1] as { $set: object }).$set ?? {})
     );
@@ -714,7 +712,6 @@ describe("processFiscalYear", () => {
     const db = makeDb({});
     await processFiscalYear(db as unknown as Db, 2026, 600);
 
-    expect(resolveDebtCeilingCrisis).not.toHaveBeenCalled();
     const raised = db._federalBudgetUpdateOne.mock.calls.some(
       (c: unknown[]) => "debt.ceiling" in ((c[1] as { $set: object }).$set ?? {})
     );
@@ -1263,25 +1260,6 @@ describe("processFiscalYear", () => {
     // jp_local_allocation_tax) marked isGrant=true, picked up by calculateFederalSpending.
     expect(processFormulaGrants).toHaveBeenCalledWith(db, expect.any(Number), "US");
     expect(processFormulaGrants).not.toHaveBeenCalledWith(db, expect.any(Number), "JP");
-  });
-
-  it("keeps the crisis flag reset US-only while processing non-US budgets", async () => {
-    vi.mocked(processAnnualDebt).mockResolvedValue({
-      interestPayment: 880_000_000_000,
-      newPrincipal: 40_000_000_000_000,
-      interestRate: 0.04,
-      debtToGdpRatio: 1.18,
-      creditRating: "BBB",
-      ceilingExceeded: true,
-    } as never);
-
-    const db = makeDb({
-      federalBudgets: [makeFederalBudget({ _id: "JP", countryId: "JP", fiscalYear: 2020 })],
-    });
-
-    await processFiscalYear(db as unknown as Db, 2026, 600);
-
-    expect(resolveDebtCeilingCrisis).not.toHaveBeenCalled();
   });
 
   it("writes snapshots only for budgets that actually processed", async () => {
