@@ -117,6 +117,25 @@ export function getDebtThreshold(debtToGdpRatio: number, anchor?: SovereignRiskA
   );
 }
 
+/** Debt/GDP over which a new band's rate phases in: 0.1 is 10 points of GDP. */
+export const RATE_PHASE_IN_DEBT_TO_GDP = 0.1;
+
+/**
+ * Ladder rate for a debt/GDP ratio. Crossing into a band moves the rate from the
+ * old band's level to the new one over the next 10 points of GDP, so a rounding
+ * error in the ratio cannot reprice a whole national debt at once. Never above
+ * the band's own rate.
+ */
+function ladderInterestRate(debtToGdpRatio: number, anchor?: SovereignRiskAnchor): number {
+  const band = getDebtThreshold(debtToGdpRatio, anchor);
+  const below = DEBT_THRESHOLDS[DEBT_THRESHOLDS.indexOf(band) - 1];
+  if (!below) return band.interestRate;
+  const assessedRatio = normalizeDebtToGdpForRisk(debtToGdpRatio, anchor);
+  const progress = (assessedRatio - below.maxRatio) / RATE_PHASE_IN_DEBT_TO_GDP;
+  if (!(progress < 1)) return band.interestRate;
+  return below.interestRate + (band.interestRate - below.interestRate) * Math.max(0, progress);
+}
+
 export function calculateCreditRating(
   debtToGdpRatio: number,
   anchor?: SovereignRiskAnchor
@@ -203,7 +222,7 @@ export function calculateInterestRate(
   imfBailoutActive?: boolean,
   _anchor?: SovereignRiskAnchor
 ): number {
-  const ladderRate = getDebtThreshold(debtToGdpRatio, _anchor).interestRate;
+  const ladderRate = ladderInterestRate(debtToGdpRatio, _anchor);
   // The current tier is the market rate. Historical seed anchors do not
   // rescale it; otherwise a low starting ratio can turn a healthy current
   // debt/GDP level into an artificial distress rate.
@@ -267,7 +286,7 @@ export interface SovereignRateBreakdown {
  */
 export function explainSovereignRate(inputs: SovereignRateInputs): SovereignRateBreakdown {
   const threshold = getDebtThreshold(inputs.debtToGdpRatio, inputs.sovereignRiskAnchor);
-  const ladderRate = threshold.interestRate;
+  const ladderRate = ladderInterestRate(inputs.debtToGdpRatio, inputs.sovereignRiskAnchor);
   const imfCapApplied = inputs.imfBailoutActive === true && ladderRate > IMF_SOVEREIGN_DEFAULT_RATE;
   const afterImfCapRate = imfCapApplied ? IMF_SOVEREIGN_DEFAULT_RATE : ladderRate;
 

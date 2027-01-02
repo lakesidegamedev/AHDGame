@@ -220,19 +220,6 @@ export const OPENING_PROGRAM_SPENDING: Readonly<
       stateGrants: 65688000000,
     },
   },
-  "US|2027|32800000000000|341784857": {
-    all: {
-      byCategory: {
-        education: 518275721457.66003,
-        healthcare: 1951564190681.44,
-        other: 1910761914452.7803,
-        infrastructure: 423215099180.25,
-        defense: 915880881302.9,
-        socialSecurity: 657611154110.85,
-      },
-      stateGrants: 0,
-    },
-  },
   "UK|2027|3272374000000|70106549": {
     all: {
       byCategory: {
