@@ -272,6 +272,19 @@ describe("political media order journal", () => {
     expect(await loadPoliticalMediaOrdersForClearing(db, 13)).toHaveLength(0);
   });
 
+  it("credits escrow for a prepaid order without charging the payer again", async () => {
+    const { memory, db } = setup();
+    const result = await fundPoliticalMediaOrder(db, {
+      ...funding(),
+      payer: { ...funding().payer, currentActions: undefined, actionCost: undefined },
+      prepaid: true,
+    });
+    expect(result.status).toBe("applied");
+    expect(memory.collection("characters").docs[0]).toMatchObject({ cash: 250, actions: 4 });
+    const [order] = await loadPoliticalMediaOrdersForClearing(db, 12);
+    expect(order.identity.requestedAnchor).toBe(50);
+  });
+
   it("rejects a changed target identity without taking a second payer debit", async () => {
     const { memory, db } = setup();
 

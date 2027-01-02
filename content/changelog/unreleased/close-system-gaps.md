@@ -19,3 +19,4 @@ areas: [fullstack, engine]
 - A challenge before the US Supreme Court settles within 24 turns, even if no player justice votes. Justices who do not vote count as abstaining, and a tie keeps the measure.
 - When Japan's Supreme Court strikes down a law, the law it replaced applies again, in both the budget and national policy.
 - A law that takes borrowing past the limit starts the debt ceiling crisis in that country, at most once every 240 turns.
+- Money spent on character and PAC ads reaches the media companies in that region. Ads still take effect at once and cost the same. Spending no outlet can sell goes to the country's Treasury.
