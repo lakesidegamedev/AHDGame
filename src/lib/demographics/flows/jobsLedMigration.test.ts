@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { WAGE_LEVEL_MAX } from "@/lib/labour/laborCost";
+import type { EmploymentState } from "@/lib/labour/rules/employment";
 import {
   JOBS_LED_RELOCATION_RATE_ANNUAL,
   JOBS_LED_SOURCE_TAP_ANNUAL,
@@ -26,8 +27,27 @@ function region(id: string, overrides: Partial<JobsLedRegionInput> = {}): JobsLe
   };
 }
 
-function employment(laborForce: number, corporateEmployed: number, backgroundEmployed: number) {
-  return { laborForce, corporateEmployed, backgroundEmployed };
+function employment(
+  laborForce: number,
+  corporateEmployed: number,
+  backgroundEmployed: number
+): EmploymentState {
+  return {
+    version: 1,
+    lastTurn: 0,
+    laborForce,
+    corporateEmployed,
+    backgroundEmployed,
+    backgroundDemand: backgroundEmployed,
+    referenceCorporateShare: laborForce > 0 ? corporateEmployed / laborForce : 0,
+    corporateDemand: corporateEmployed + 50_000,
+    corporateDemandKnown: true,
+    structuralRate: 0,
+    vacancies: 0,
+    vacancyToUnemployment: 0,
+    hires: 0,
+    separations: 0,
+  };
 }
 
 /** Anchor shape: 12 UK-like regions, one dominant destination bidding `bid`. */
