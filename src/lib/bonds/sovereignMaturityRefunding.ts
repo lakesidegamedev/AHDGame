@@ -112,18 +112,22 @@ export type SovereignMaturityRefundingResult =
 
 export async function recoverBankSovereignRefundingReceipts(
   db: Db,
-  claimId: string
+  claimId: string,
+  prefetched?: readonly { _id: string }[]
 ): Promise<boolean> {
-  const pending = await bankMoneyMovesCollection<{ _id: string }>(db)
-    .find(
-      {
-        _id: { $regex: `^sovereign-refunding:${claimId}:bank:` },
-        ...unfinishedSettlementFilter(),
-      },
-      { projection: { _id: 1 } }
-    )
-    .sort({ createdAt: 1 })
-    .toArray();
+  const bankPrefix = `sovereign-refunding:${claimId}:bank:`;
+  const pending = prefetched
+    ? prefetched.filter(({ _id }) => _id.startsWith(bankPrefix))
+    : await bankMoneyMovesCollection<{ _id: string }>(db)
+        .find(
+          {
+            _id: { $regex: `^${bankPrefix}` },
+            ...unfinishedSettlementFilter(),
+          },
+          { projection: { _id: 1 } }
+        )
+        .sort({ createdAt: 1 })
+        .toArray();
   for (const { _id } of pending) {
     const result = await resumeSettlement(db, _id);
     if (result.status !== "applied" && (result.status !== "replayed" || result.error)) return false;

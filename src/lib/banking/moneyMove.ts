@@ -170,7 +170,7 @@ export interface MoneyMoveRecordLeg {
   inc?: Record<string, number>;
 }
 
-interface MoneyMoveRecord {
+export interface MoneyMoveRecord {
   genericMoneyMoveVersion?: number;
   moneyMoveBindingError?: string;
   atomicDocument?: unknown;
@@ -1098,8 +1098,12 @@ function independentDebitTargets(record: MoneyMoveRecord): boolean {
 }
 
 /** Finish from the original journal, without reinterpreting terminal outcomes. */
-export async function resumeMoneyMove(db: Db, key: string): Promise<MoneyMoveResult> {
-  return executeMoneyMove(db, key, true);
+export async function resumeMoneyMove(
+  db: Db,
+  key: string,
+  preloaded?: MoneyMoveRecord
+): Promise<MoneyMoveResult> {
+  return executeMoneyMove(db, key, true, undefined, undefined, undefined, undefined, preloaded);
 }
 
 async function executeMoneyMove(
@@ -1109,14 +1113,17 @@ async function executeMoneyMove(
   claimed?: MoneyMoveRecord,
   claimedReadEpoch?: number,
   preflightRows?: PreflightTargetRows,
-  options?: MoneyMoveOptions
+  options?: MoneyMoveOptions,
+  preloaded?: MoneyMoveRecord
 ): Promise<MoneyMoveResult> {
   const records = bankMoneyMovesCollection<MoneyMoveRecord>(db);
   const readEpoch = claimed ? claimedReadEpoch : settlementReadEpoch();
-  // Fresh claims carry their frozen record. Recovery loads cash-leg metadata;
-  // projection delivery owns its separate plan and generation checks.
+  // Fresh claims carry their frozen record. Recovery may pass an already-loaded
+  // row with the same cash-leg metadata; projection delivery owns its separate
+  // plan and generation checks.
   const record =
     claimed ??
+    preloaded ??
     (await records.findOne(
       { _id: key },
       {

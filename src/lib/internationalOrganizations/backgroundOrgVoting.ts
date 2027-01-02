@@ -159,7 +159,8 @@ export function backgroundMembersOf(
 export async function castBackgroundOrgVotes(
   db: Db,
   currentTurn: number,
-  tierSnapshot?: CountryTierSnapshot
+  tierSnapshot?: CountryTierSnapshot,
+  preloadedMemberships?: readonly { organizationId: string; countryId: string }[]
 ): Promise<number> {
   const tiers = tierSnapshot ?? (await loadCountryTiers(db));
   if (tiers.backgroundIds.length === 0) return 0;
@@ -180,13 +181,21 @@ export async function castBackgroundOrgVotes(
       ...elections.map((item) => item.organizationId),
     ]),
   ];
-  const membershipsCol = await getOrganizationMembershipsCollection(db);
-  const memberships = await membershipsCol
-    .find(
-      { organizationId: { $in: orgIds }, countryId: { $in: tiers.backgroundIds } },
-      { projection: { organizationId: 1, countryId: 1 } }
-    )
-    .toArray();
+  const orgIdSet = new Set(orgIds);
+  const backgroundIdSet = new Set<string>(tiers.backgroundIds);
+  const memberships =
+    preloadedMemberships && preloadedMemberships.length > 0
+      ? preloadedMemberships.filter(
+          (m) => orgIdSet.has(m.organizationId) && backgroundIdSet.has(m.countryId)
+        )
+      : await (
+          await getOrganizationMembershipsCollection(db)
+        )
+          .find(
+            { organizationId: { $in: orgIds }, countryId: { $in: tiers.backgroundIds } },
+            { projection: { organizationId: 1, countryId: 1 } }
+          )
+          .toArray();
   if (memberships.length === 0) return 0;
 
   const backgroundByOrg = new Map<string, string[]>();

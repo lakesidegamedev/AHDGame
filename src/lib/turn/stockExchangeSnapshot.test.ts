@@ -217,7 +217,13 @@ describe("stockExchangeSnapshot", () => {
     });
 
     it("repairs public IPO corporations left hidden by their auction shell", async () => {
+      const hiddenId = new ObjectId();
       const corporations = createMockChain([]);
+      corporations.updateMany.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+      corporations.find.mockImplementation((filter: Record<string, unknown>) => {
+        if (filter.hiddenFromExchange === true) return createMockChain([{ _id: hiddenId }]);
+        return createMockChain([]);
+      });
       mockCollections({
         corporations: corporations,
       });
@@ -229,9 +235,19 @@ describe("stockExchangeSnapshot", () => {
           isPrivate: { $ne: true },
           hiddenFromExchange: true,
           lastIpoTurn: { $exists: true },
+          _id: { $in: [hiddenId] },
         },
         { $set: { hiddenFromExchange: false } }
       );
+    });
+
+    it("skips the hidden-IPO repair write when no candidates match", async () => {
+      const corporations = createMockChain([]);
+      mockCollections({ corporations });
+
+      await generateStockExchangeSnapshots(100, mockDb);
+
+      expect(corporations.updateMany).not.toHaveBeenCalled();
     });
 
     it("filters out hidden corporations", async () => {

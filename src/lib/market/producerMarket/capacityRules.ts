@@ -129,19 +129,22 @@ export function advanceProducerCapacity(input: {
     throw new Error("Invalid physical capacity fraction");
   // Missed turns produce nothing, but construction still lands and plants
   // still age, so paid cost is never stranded in a dropped order.
+  const emptyQueue = state.buildQueue.length === 0;
   const elapsed = turn - state.completedTurn;
   let deliveredDailyUnits = 0;
   let deliveredPaidCostAnchor = 0;
-  for (let t = state.completedTurn + 1; t <= turn; t++)
-    for (const order of state.buildQueue) {
-      // Material-gated orders advance strictly from post-clearing deliveries.
-      if (isMaterialBuildOrder(order)) continue;
-      // A single-tranche order reports its whole size on every turn from its
-      // online turn, so only its online turn counts.
-      if (t > order.onlineTurn) continue;
-      deliveredDailyUnits += unitsDeliveredThisTurn(order, t);
-      deliveredPaidCostAnchor += costReleasedThisTurn(order, t);
-    }
+  if (!emptyQueue) {
+    for (let t = state.completedTurn + 1; t <= turn; t++)
+      for (const order of state.buildQueue) {
+        // Material-gated orders advance strictly from post-clearing deliveries.
+        if (isMaterialBuildOrder(order)) continue;
+        // A single-tranche order reports its whole size on every turn from its
+        // online turn, so only its online turn counts.
+        if (t > order.onlineTurn) continue;
+        deliveredDailyUnits += unitsDeliveredThisTurn(order, t);
+        deliveredPaidCostAnchor += costReleasedThisTurn(order, t);
+      }
+  }
   const retention = (1 - CAPITAL_DEPRECIATION_PER_TURN) ** elapsed * input.recessionCapacityFactor;
   let ownedDailyUnits: number;
   let paidBookAnchor: number;
@@ -182,15 +185,14 @@ export function advanceProducerCapacity(input: {
       "closing paid capacity basis"
     );
   }
-  const buildQueue = state.buildQueue.every(
-    (order) => isMaterialBuildOrder(order) || order.onlineTurn > turn
-  )
-    ? (state.buildQueue as SectorBuildOrder[])
-    : state.buildQueue.filter((order) => isMaterialBuildOrder(order) || order.onlineTurn > turn);
-  const constructionInProgressAnchor = nonNegative(
-    queueUndeliveredCost(buildQueue, turn),
-    "closing construction value"
-  );
+  const buildQueue =
+    emptyQueue ||
+    state.buildQueue.every((order) => isMaterialBuildOrder(order) || order.onlineTurn > turn)
+      ? (state.buildQueue as SectorBuildOrder[])
+      : state.buildQueue.filter((order) => isMaterialBuildOrder(order) || order.onlineTurn > turn);
+  const constructionInProgressAnchor = emptyQueue
+    ? 0
+    : nonNegative(queueUndeliveredCost(buildQueue, turn), "closing construction value");
   const capacityUnits = nonNegative(
     (productiveCapacityUnits(ownedDailyUnits, wholePlants?.creditUnits) *
       input.operatingRecipeRatio) /

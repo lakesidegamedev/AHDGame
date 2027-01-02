@@ -6,6 +6,8 @@ import { migration as achievements8bitRework } from "./entries/2026-12-21-achiev
 import { migration as perfIndexes124 } from "./entries/2026-12-26-perf-indexes-124";
 import { migration as audit124Indexes } from "./entries/2026-12-27-audit-124-indexes";
 import { migration as treasuryBondPerfIndexes } from "./entries/2027-01-02-treasury-bond-perf-indexes";
+import { migration as bankingRecoveryIndexes } from "./entries/2027-01-02-banking-recovery-indexes";
+import { migration as turnHotpathIndexesV2 } from "./entries/2027-01-02-turn-hotpath-indexes-v2";
 import { migration as primeMinisterSuccessionLaws } from "./entries/2026-12-17-prime-minister-succession-laws";
 import { migration as foundingLimitWiki } from "./entries/2026-12-16-founding-limit-wiki";
 import { migration as cabinetRechargeWiki } from "./entries/2026-12-20-cabinet-recharge-wiki";
@@ -489,6 +491,8 @@ export const MIGRATIONS: Migration[] = [
   perfIndexes124,
   audit124Indexes,
   treasuryBondPerfIndexes,
+  bankingRecoveryIndexes,
+  turnHotpathIndexesV2,
 ];
 
 // D13 rollback drill - registered but deliberately OUTSIDE the normal chain.
