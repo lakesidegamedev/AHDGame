@@ -50,6 +50,13 @@ export interface CorporationExpansion {
 
 export const EXPANSION_MAX_SHARE_PCT = 50;
 
+/**
+ * What a newly founded company starts with. It only builds where a site earns and a
+ * lasting shortage would keep a whole plant busy, so a company nobody tunes still
+ * grows, and the CEO can turn it off or up with one slider.
+ */
+export const FOUNDING_EXPANSION: CorporationExpansion = { sharePct: 10, focus: "profit" };
+
 /** Share of a shortage one company may order for in one turn; the rest is left to rivals and the next reading. */
 const EXPANSION_SHORTAGE_SHARE = 0.5;
 

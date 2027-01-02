@@ -2,13 +2,11 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { PauseCircle, PlayCircle } from "lucide-react";
 import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import { COLD_CAPACITY_UPKEEP_FRACTION } from "@/lib/corporations/investment/rules";
 import { InfoTooltip } from "@/components/InfoTooltip";
-import { Button } from "@/components/ui/Button";
-import { Slider } from "@/components/ui/Slider";
-import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
+import { SmallButton } from "@/components/corporation/dense/DenseKit";
+import { PlantsRunningSlider } from "@/components/corporation/ceo/controls/SiteSliders";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { PlantsData } from "../types";
 import type { PlantSizingSector } from "@/lib/constants/facilityQuantum";
@@ -18,7 +16,8 @@ import {
   sectorPlantCount,
 } from "@/components/corporation/plantsPresentation";
 
-const CAPACITY_PRESETS = [25, 50, 75, 100] as const;
+/** One site can park a few plants at a time, finer than the company-wide quarters. */
+const SITE_PLANTS_RUNNING_STOPS = Array.from({ length: 21 }, (_, i) => i * 5);
 
 export default function CapacityRecovery({
   plants,
@@ -66,13 +65,27 @@ export default function CapacityRecovery({
     onResize(percent);
   };
 
+  const title = `${formatUnits(((plants.capacityUnits ?? 0) * percent) / 100)} ${CAPACITY_UNIT_LABEL} at full run`;
+
   return (
     <div className="mt-4 space-y-3 rounded-lg border border-card-border bg-background/40 p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <label htmlFor="active-capacity" className="text-body-sm font-semibold text-foreground">
-            {t("activeCapacity", { percent })}
-          </label>
+      <div>
+        <PlantsRunningSlider
+          stops={SITE_PLANTS_RUNNING_STOPS}
+          value={percent}
+          saved={current}
+          onChange={setPercent}
+          disabled={busy}
+        />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm tabular-nums text-muted">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span title={title}>
+            {t("activePlants", { active: activeCount, total: totalPlants })}
+          </span>
+          {coldPerTurn != null && (
+            <span>{t("coldCost", { amount: formatAmount(coldPerTurn) })}</span>
+          )}
           <InfoTooltip
             width={260}
             trigger={
@@ -87,87 +100,16 @@ export default function CapacityRecovery({
             </p>
           </InfoTooltip>
         </div>
-        <span
-          className="text-body-sm tabular-nums text-muted"
-          title={`${formatUnits(((plants.capacityUnits ?? 0) * percent) / 100)} ${CAPACITY_UNIT_LABEL} at full run`}
-        >
-          {t("activePlants", {
-            active: activeCount,
-            total: totalPlants,
-          })}
-        </span>
-      </div>
-
-      <Slider
-        id="active-capacity"
-        min={0}
-        max={100}
-        step={1}
-        value={percent}
-        onChange={(event) => setPercent(Number(event.target.value))}
-        disabled={busy}
-        variant="primary"
-        className="w-full"
-      />
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {!plants.mothballed && onMothball ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onMothball}
-              className="inline-flex items-center gap-1 rounded-md border border-warning/50 bg-warning/10 px-2 py-0.5 text-body-sm font-semibold text-warning transition-colors hover:bg-warning/20 disabled:opacity-50"
-            >
-              <PauseCircle className="h-3.5 w-3.5" aria-hidden />
-              Mothball (0%)
-            </button>
-          ) : plants.mothballed && onReactivate ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onReactivate}
-              className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
-            >
-              <PlayCircle className="h-3.5 w-3.5" aria-hidden />
-              Reactivate (100%)
-            </button>
-          ) : null}
-          <div
-            className={`${PILL_TRACK} border border-card-border`}
-            role="group"
-            aria-label="Capacity presets"
-          >
-            {CAPACITY_PRESETS.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                disabled={busy}
-                aria-pressed={percent === preset}
-                onClick={() => setPercent(preset)}
-                className={`px-2 py-0.5 text-body-sm tabular-nums disabled:opacity-50 ${pillClass(percent === preset)}`}
-              >
-                {preset}%
-              </button>
-            ))}
+        {current !== percent && (
+          <div className="flex items-center gap-2">
+            <SmallButton disabled={busy} onClick={() => setPercent(current)}>
+              Undo
+            </SmallButton>
+            <SmallButton tone="primary" disabled={busy} onClick={handleApply}>
+              {t("applyCapacity")}
+            </SmallButton>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {coldPerTurn != null && (
-            <span className="text-body-sm tabular-nums text-muted">
-              {t("coldCost", { amount: formatAmount(coldPerTurn) })}
-            </span>
-          )}
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy || current === percent}
-            onClick={handleApply}
-          >
-            {t("applyCapacity")}
-          </Button>
-        </div>
+        )}
       </div>
     </div>
   );

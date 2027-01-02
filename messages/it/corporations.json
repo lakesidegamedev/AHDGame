@@ -235,7 +235,6 @@
       "advertisingCampaignsLabel": "Campagne pubblicitarie conteggiate",
       "advertisingCampaignsValue": "{units}/giorno (fattore {factor})",
       "mediaAdvertisingExplanation": "Le unità media misurano l'attività totale di pubblico. Il mercato pubblicitario può applicare ulteriori limiti.",
-      "activeCapacity": "Mantieni attivo il {percent}% della capacità",
       "recoveryExplanation": "Metti in riserva la capacità in eccesso mantenendo attiva un'operazione più piccola. Gli impianti in riserva pagano meno manutenzione. Li conservi e puoi riaprirli gratuitamente. Produzione, personale e manutenzione si aggiornano al turno successivo; gli impegni di fornitura restano validi.",
       "activePlants": "Circa {active, number} di {total, number} {total, plural, one {impianto} other {impianti}} in funzione",
       "coldCost": "Manutenzione capacità in riserva: {amount}/turno",

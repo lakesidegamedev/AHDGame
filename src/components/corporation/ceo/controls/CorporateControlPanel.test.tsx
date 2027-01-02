@@ -111,6 +111,9 @@ describe("CorporateControlPanel", () => {
 
   it("says what each end of a price slider gives", () => {
     show();
+    expect(screen.getByText(", double the price")).toBeTruthy();
+    expect(screen.queryByText("Double the market price. Few buyers.")).toBeNull();
+    fireEvent.click(screen.getByLabelText("About Target"));
     expect(screen.getByText("Double the market price. Few buyers.")).toBeTruthy();
     expect(screen.getByText("Half the market price. Sells first.")).toBeTruthy();
   });

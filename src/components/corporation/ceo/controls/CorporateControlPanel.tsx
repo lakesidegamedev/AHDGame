@@ -7,10 +7,7 @@ import type { ExpansionFocus, ExpansionHold } from "@/lib/corporations/rules/exp
 import {
   estimatePricing,
   estimateProduction,
-  OUTPUT_STOPS,
-  PLANTS_RUNNING_STOPS,
   settingFor,
-  WAGE_STOPS,
   withSetting,
   type ControlPanelGood,
   type PricingSetting,
@@ -18,10 +15,10 @@ import {
   type Scoped,
 } from "@/lib/corporations/rules/controlPanel";
 import { formatCount } from "@/lib/ui/numbers";
-import { getInputMultiplier, getOutputMultiplier } from "@/lib/utils/productionPolicy";
 import { DenseSection, InlineStatus, Segmented, signTone, SmallButton } from "../../dense/DenseKit";
 import { DecisionSlider } from "./DecisionSlider";
 import { PricingSliders } from "./PricingSliders";
+import { OutputSlider, PlantsRunningSlider, WageSlider } from "./SiteSliders";
 
 export interface ControlPanelSettings {
   pricing: Scoped<PricingSetting>;
@@ -88,7 +85,6 @@ const EXPANSION_STOPS = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50]
 const signed = (n: number) => `${n > 0 ? "+" : ""}${n}%`;
 
 const share = (value: number) => `${Math.round(value * 10) / 10}%`;
-const change = (multiplier: number) => `${Math.round(Math.abs(multiplier - 1) * 100)}%`;
 
 const SINGLE_SETTINGS = [
   "wage",
@@ -142,30 +138,28 @@ function followSaved(
   };
 }
 
-function ControlBox({
+/** One group of decisions, laid out like every other section of the desk. */
+function ControlGroup({
   title,
+  order,
   controls,
   children,
   result,
 }: {
   title: string;
+  /** Place in the single column on a phone, where the two stacks run into one. */
+  order: string;
   controls?: ReactNode;
   children: ReactNode;
   result?: ReactNode;
 }) {
   return (
-    <section className="flex min-w-0 flex-col rounded-xl border border-card-border bg-card p-4">
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
-        <h3 className="text-body-lg font-semibold text-foreground">{title}</h3>
-        {controls && <div className="flex flex-wrap items-center gap-2">{controls}</div>}
-      </div>
-      <div className="mt-3 flex-1 space-y-5">{children}</div>
+    <DenseSection title={title} actions={controls} className={`lg:order-none ${order}`}>
+      {children}
       {result && (
-        <div className="mt-4 border-t border-card-border pt-3 text-body-sm text-muted">
-          {result}
-        </div>
+        <div className="border-t border-card-border py-2 text-body-sm text-muted">{result}</div>
       )}
-    </section>
+    </DenseSection>
   );
 }
 
@@ -218,7 +212,7 @@ function ScopeLine({
   if (good === null) {
     if (own.length === 0 && exceptions === 0) return null;
     return (
-      <p className="text-body-sm text-muted">
+      <p className="py-1 text-body-sm text-muted">
         {own.length > 0 &&
           `${own.map((g) => g.label).join(", ")} ${own.length === 1 ? "has its" : "have their"} own setting and ${own.length === 1 ? "does" : "do"} not follow this one. `}
         {exceptions > 0 &&
@@ -228,7 +222,9 @@ function ScopeLine({
   }
   if (!ownSettings[good])
     return (
-      <p className="text-body-sm text-muted">Follows the company. Move a slider to set its own.</p>
+      <p className="py-1 text-body-sm text-muted">
+        Follows the company. Move a slider to set its own.
+      </p>
     );
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm text-muted">
@@ -349,15 +345,12 @@ export function CorporateControlPanel({
   };
 
   return (
-    <DenseSection
-      id="ceo-controls"
-      title="Controls"
-      help="The main decisions that run the company. Move the sliders, check the estimate under each group, then apply."
-    >
-      <div className="grid gap-4 pt-2 lg:grid-cols-2">
-        {hasSites && (
-          <>
-            <ControlBox
+    <div id="ceo-controls" className="scroll-mt-24">
+      <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2 lg:items-start">
+        <div className="contents lg:block lg:min-w-0 lg:space-y-6">
+          {hasSites && (
+            <ControlGroup
+              order="order-1"
               title="Pricing"
               controls={
                 <GoodSelect
@@ -392,6 +385,15 @@ export function CorporateControlPanel({
                         text={`${pricingResult.profitChange > 0 ? "+" : "-"}${formatMoney(Math.abs(pricingResult.profitChange))}`}
                       />
                     </span>
+                    {inputCost > 0 && outputValue > 0 && (
+                      <span>
+                        Inputs{" "}
+                        <strong className="tabular-nums text-foreground">
+                          {Math.round((inputCost / outputValue) * 100)}%
+                        </strong>{" "}
+                        of sales
+                      </span>
+                    )}
                     <span>Estimate, if rivals hold their prices.</span>
                   </div>
                 )
@@ -407,19 +409,91 @@ export function CorporateControlPanel({
                 }
               />
               {company.autopilot?.pricing && (
-                <p className="text-body-sm text-muted">Autopilot is on and may move these again.</p>
+                <p className="py-1 text-body-sm text-muted">
+                  Autopilot is on and may move these again.
+                </p>
               )}
               <PricingSliders
                 value={pricing}
                 saved={savedPricing}
                 onChange={setPricing}
                 good={pricedGood}
-                inputShare={inputCost > 0 && outputValue > 0 ? inputCost / outputValue : null}
                 showInputs={pricedGood === null || pricedGood.main}
               />
-            </ControlBox>
-
-            <ControlBox
+            </ControlGroup>
+          )}
+          <ControlGroup
+            order="order-3"
+            title={hasSites ? "Pay and dividends" : "Dividends"}
+            result={
+              <div className="flex flex-wrap gap-x-6 gap-y-1">
+                {hasSites && (
+                  <span>
+                    Wages{" "}
+                    <strong className="tabular-nums text-foreground">
+                      {formatMoney(wageBill)}
+                    </strong>{" "}
+                    a turn
+                  </span>
+                )}
+                <span>
+                  Dividends{" "}
+                  <strong className="tabular-nums text-foreground">{formatMoney(payout)}</strong> a
+                  turn
+                </span>
+              </div>
+            }
+          >
+            {hasSites && (
+              <WageSlider
+                value={draft.wage}
+                saved={saved.wage}
+                note={
+                  [
+                    protectedSites > 0 &&
+                      `${protectedSites} ${protectedSites === 1 ? "site keeps its" : "sites keep their"} higher union pay.`,
+                    company.exceptions.wage > 0 &&
+                      `${company.exceptions.wage} ${company.exceptions.wage === 1 ? "site pays" : "sites pay"} differently. Moving this sets ${company.exceptions.wage === 1 ? "it" : "them"} too.`,
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
+                onChange={(wage) => edit({ wage })}
+              />
+            )}
+            <DecisionSlider
+              name="Dividend"
+              about="The share of income paid out to the owners."
+              left={{ label: "Keep cash", means: "Owners get nothing." }}
+              right={{
+                label: "Pay owners",
+                means: `${MAX_DIVIDEND_RATE}% of income goes to owners.`,
+              }}
+              stops={DIVIDEND_STOPS}
+              value={draft.dividend}
+              saved={saved.dividend}
+              format={(value) => `${value}% of income`}
+              marks={
+                company.dividendFloor != null
+                  ? [{ at: company.dividendFloor, label: "Legal minimum" }]
+                  : []
+              }
+              note={
+                company.autopilot?.dividends
+                  ? "Autopilot sets this."
+                  : company.dividendWaitHours > 0
+                    ? `Changed recently. It can change again in ${company.dividendWaitHours} ${company.dividendWaitHours === 1 ? "hour" : "hours"}.`
+                    : undefined
+              }
+              disabled={company.autopilot?.dividends || company.dividendWaitHours > 0}
+              onChange={(dividend) => edit({ dividend })}
+            />
+          </ControlGroup>
+        </div>
+        <div className="contents lg:block lg:min-w-0 lg:space-y-6">
+          {hasSites && (
+            <ControlGroup
+              order="order-2"
               title="Production"
               controls={
                 <GoodSelect
@@ -474,218 +548,114 @@ export function CorporateControlPanel({
                 }
               />
               {company.autopilot && (
-                <p className="text-body-sm text-muted">Autopilot is on and may move these again.</p>
+                <p className="py-1 text-body-sm text-muted">
+                  Autopilot is on and may move these again.
+                </p>
               )}
-              <DecisionSlider
-                name="Output"
-                left={{
-                  label: "Save inputs",
-                  means: `${change(getOutputMultiplier(-25))} less output, ${change(getInputMultiplier(-25))} fewer inputs.`,
-                }}
-                right={{
-                  label: "Make more",
-                  means: `${change(getOutputMultiplier(25))} more output, ${change(getInputMultiplier(25))} more inputs.`,
-                }}
-                stops={OUTPUT_STOPS}
+              <OutputSlider
                 value={production.output}
                 saved={savedProduction.output}
-                neutral={0}
-                format={(value) => (value === 0 ? "Normal" : signed(value))}
                 onChange={(output) => setProduction({ output })}
               />
-              <DecisionSlider
-                name="Plants running"
-                left={{
-                  label: "Pause",
-                  means: "Every plant stops. You still pay a little upkeep.",
-                }}
-                right={{ label: "Run everything", means: "Every plant works, every turn." }}
-                stops={PLANTS_RUNNING_STOPS}
-                stepped
+              <PlantsRunningSlider
                 value={production.plantsRunning}
                 saved={savedProduction.plantsRunning}
-                format={(value) =>
-                  value === 0 ? "All paused" : value === 100 ? "All" : `${value}%`
-                }
                 onChange={(plantsRunning) => setProduction({ plantsRunning })}
               />
-            </ControlBox>
-          </>
-        )}
-
-        <ControlBox
-          title={hasSites ? "Pay and dividends" : "Dividends"}
-          result={
-            <div className="flex flex-wrap gap-x-6 gap-y-1">
-              {hasSites && (
-                <span>
-                  Wages{" "}
-                  <strong className="tabular-nums text-foreground">{formatMoney(wageBill)}</strong>{" "}
-                  a turn
-                </span>
-              )}
+            </ControlGroup>
+          )}
+          <ControlGroup
+            order="order-4"
+            title="Growth spending"
+            result={
               <span>
-                Dividends{" "}
-                <strong className="tabular-nums text-foreground">{formatMoney(payout)}</strong> a
-                turn
+                Total{" "}
+                <strong className="tabular-nums text-foreground">{budgetMoney(budgets)}</strong> a
+                turn, {share(budgets)} of revenue
               </span>
-            </div>
-          }
-        >
-          {hasSites && (
-            <DecisionSlider
-              name="Wages"
-              left={{
-                label: "Save on pay",
-                means: `${100 - WAGE_STOPS[0]}% below industry pay. Harder to fill jobs.`,
-              }}
-              right={{
-                label: "Attract workers",
-                means: `${WAGE_STOPS[WAGE_STOPS.length - 1] / 100} times industry pay.`,
-              }}
-              stops={WAGE_STOPS}
-              value={draft.wage}
-              saved={saved.wage}
-              neutral={100}
-              format={(value) =>
-                value === 100
-                  ? "Industry pay"
-                  : `${Math.abs(value - 100)}% ${value > 100 ? "above" : "below"} industry`
-              }
-              note={
-                [
-                  protectedSites > 0 &&
-                    `${protectedSites} ${protectedSites === 1 ? "site keeps its" : "sites keep their"} higher union pay.`,
-                  company.exceptions.wage > 0 &&
-                    `${company.exceptions.wage} ${company.exceptions.wage === 1 ? "site pays" : "sites pay"} differently. Moving this sets ${company.exceptions.wage === 1 ? "it" : "them"} too.`,
-                ]
-                  .filter(Boolean)
-                  .join(" ") || undefined
-              }
-              onChange={(wage) => edit({ wage })}
-            />
-          )}
-          <DecisionSlider
-            name="Dividend"
-            left={{ label: "Keep cash", means: "Owners get nothing." }}
-            right={{
-              label: "Pay owners",
-              means: `${MAX_DIVIDEND_RATE}% of income goes to owners.`,
-            }}
-            stops={DIVIDEND_STOPS}
-            value={draft.dividend}
-            saved={saved.dividend}
-            format={(value) => `${value}% of income`}
-            marks={
-              company.dividendFloor != null
-                ? [{ at: company.dividendFloor, label: "Legal minimum" }]
-                : []
             }
-            note={
-              company.autopilot?.dividends
-                ? "Autopilot sets this."
-                : company.dividendWaitHours > 0
-                  ? `Changed recently. It can change again in ${company.dividendWaitHours} ${company.dividendWaitHours === 1 ? "hour" : "hours"}.`
-                  : undefined
-            }
-            disabled={company.autopilot?.dividends || company.dividendWaitHours > 0}
-            onChange={(dividend) => edit({ dividend })}
-          />
-        </ControlBox>
-
-        <ControlBox
-          title="Growth spending"
-          result={
-            <span>
-              Total <strong className="tabular-nums text-foreground">{budgetMoney(budgets)}</strong>{" "}
-              a turn, {share(budgets)} of revenue
-            </span>
-          }
-        >
-          {company.autopilot?.budgets && (
-            <p className="text-body-sm text-muted">
-              Autopilot sets marketing, logistics and research every turn. Turn it off in Policies
-              to set them yourself.
-            </p>
-          )}
-          {(
-            [
-              ["marketing", "Marketing", "Build the brand"],
-              ["logistics", "Logistics", "Cheaper shipping"],
-              ["research", "Research", "New products"],
-            ] as const
-          ).map(([key, name, right]) => (
-            <DecisionSlider
-              key={key}
-              name={name}
-              left={{ label: "Save", means: "Spend nothing. Strength fades." }}
-              right={{
-                label: right,
-                means: `Spend ${BUDGET_STOPS[BUDGET_STOPS.length - 1]}% of revenue.`,
-              }}
-              stops={BUDGET_STOPS}
-              value={draft[key]}
-              saved={saved[key]}
-              format={(value) =>
-                value === 0 ? "Nothing" : `${share(value)} of revenue, ${budgetMoney(value)}`
-              }
-              note={budgetEffect?.(key, draft[key])}
-              disabled={company.autopilot?.budgets}
-              onChange={(value) => edit({ [key]: value })}
-            />
-          ))}
-          {hasSites && (
-            <DecisionSlider
-              name="Automatic expansion"
-              left={{ label: "Build nothing", means: "You order every new plant yourself." }}
-              right={{
-                label: "Expand fast",
-                means: `${EXPANSION_MAX_SHARE_PCT}% of revenue goes into new plants.`,
-              }}
-              stops={EXPANSION_STOPS}
-              value={draft.expansion}
-              saved={saved.expansion}
-              format={(value) =>
-                value === 0 ? "Off" : `${share(value)} of revenue, ${budgetMoney(value)}`
-              }
-              note={expansionNote}
-              onChange={(expansion) => edit({ expansion })}
-            />
-          )}
-          {hasSites && draft.expansion > 0 && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-body-sm text-foreground">Build first where you find</span>
-                <Segmented
-                  ariaLabel="What to expand first"
-                  value={draft.expansionFocus}
-                  options={[
-                    { value: "profit", label: "Most profit" },
-                    { value: "shortage", label: "Biggest shortages" },
-                  ]}
-                  onChange={(expansionFocus) => edit({ expansionFocus })}
-                />
-              </div>
-              <p className="text-body-sm text-muted">
-                Adds whole plants at sites you already own, one site at a time. A shortage counts
-                only if it would keep a whole plant busy and has lasted two turns.
+          >
+            {company.autopilot?.budgets && (
+              <p className="py-1 text-body-sm text-muted">
+                Autopilot sets marketing, logistics and research every turn. Turn it off in Policies
+                to set them yourself.
               </p>
-              {company.expansion.lastOrders.map((order) => (
-                <p key={`${order.turn}:${order.site}`} className="text-body-sm text-muted">
-                  Turn {order.turn}: ordered {order.plants}{" "}
-                  {order.plants === 1 ? "plant" : "plants"} at {order.site} for{" "}
-                  {formatMoney(order.cost)}.
-                </p>
-              ))}
-            </div>
-          )}
-        </ControlBox>
+            )}
+            {(
+              [
+                [
+                  "marketing",
+                  "Marketing",
+                  "Builds your brand. Strength fades when you spend nothing.",
+                ],
+                [
+                  "logistics",
+                  "Logistics",
+                  "Makes shipping cheaper. Strength fades when you spend nothing.",
+                ],
+                ["research", "Research", "Works toward new technology."],
+              ] as const
+            ).map(([key, name, about]) => (
+              <DecisionSlider
+                key={key}
+                name={name}
+                about={about}
+                stops={BUDGET_STOPS}
+                value={draft[key]}
+                saved={saved[key]}
+                format={(value) =>
+                  value === 0 ? "Nothing" : `${share(value)} of revenue, ${budgetMoney(value)}`
+                }
+                note={draft[key] !== saved[key] ? budgetEffect?.(key, draft[key]) : undefined}
+                disabled={company.autopilot?.budgets}
+                onChange={(value) => edit({ [key]: value })}
+              />
+            ))}
+            {hasSites && (
+              <DecisionSlider
+                name="Automatic expansion"
+                about="Sets aside a share of revenue and adds whole plants at sites you already own, one site at a time. A shortage counts only if it would keep a whole plant busy and has lasted two turns."
+                stops={EXPANSION_STOPS}
+                value={draft.expansion}
+                saved={saved.expansion}
+                format={(value) =>
+                  value === 0 ? "Off" : `${share(value)} of revenue, ${budgetMoney(value)}`
+                }
+                note={expansionNote}
+                onChange={(expansion) => edit({ expansion })}
+              />
+            )}
+            {hasSites && draft.expansion > 0 && (
+              <div className="space-y-1 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-body-sm text-foreground">Build first where you find</span>
+                  <Segmented
+                    ariaLabel="What to expand first"
+                    value={draft.expansionFocus}
+                    options={[
+                      { value: "profit", label: "Most profit" },
+                      { value: "shortage", label: "Biggest shortages" },
+                    ]}
+                    onChange={(expansionFocus) => edit({ expansionFocus })}
+                  />
+                </div>
+                {company.expansion.lastOrders.map((order) => (
+                  <p key={`${order.turn}:${order.site}`} className="text-body-sm text-muted">
+                    Turn {order.turn}: ordered {order.plants}{" "}
+                    {order.plants === 1 ? "plant" : "plants"} at {order.site} for{" "}
+                    {formatMoney(order.cost)}.
+                  </p>
+                ))}
+              </div>
+            )}
+          </ControlGroup>
+        </div>
       </div>
 
       {(changes > 0 || status) && (
-        <div className="sticky bottom-2 z-10 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/50 bg-card px-4 py-3 shadow-lg">
+        <div className="sticky bottom-2 z-10 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[var(--corp-rad,6px)] border border-primary/40 bg-card px-3 py-2 shadow-lg">
           {changes > 0 ? (
-            <span className="text-body font-medium text-foreground">
+            <span className="text-body-sm font-medium text-foreground">
               {changes} {changes === 1 ? "change" : "changes"} not applied
             </span>
           ) : (
@@ -704,6 +674,6 @@ export function CorporateControlPanel({
           )}
         </div>
       )}
-    </DenseSection>
+    </div>
   );
 }

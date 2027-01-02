@@ -12,8 +12,9 @@ areas: [fullstack]
 
 ## Company controls
 
-- The CEO Desk opens on a panel of sliders for prices, output, plants running, wages, the dividend and the three budgets. Each slider says what its two ends do. Nothing changes until you apply it.
+- The CEO Desk opens on a panel of sliders for prices, output, plants running, wages, the dividend and the three budgets. The info icon beside each one says what its two ends do. Nothing changes until you apply it.
 - Prices and output can be set for the whole company or for one good. Sites you set apart keep their own settings, and the panel says how many differ.
+- Each site's own page has the same sliders for prices, output, wages and plants running.
 - The panel replaces the budget boxes, the dividend box and bulk edit. The sector table stays for one-off changes, and checked sites can still be mothballed or reactivated together.
 
 ## One way to set prices
@@ -26,7 +27,7 @@ areas: [fullstack]
 
 ## Automatic growth
 
-- Set aside a share of revenue for expansion. It saves up and orders plants at sites you already own, for your most profitable sites or the largest shortages. Both are ranked by amount, so a tiny market with a big ratio no longer draws everyone in.
+- Set aside a share of revenue for expansion. It saves up and orders plants at sites you already own, for your most profitable sites or the largest shortages. Both are ranked by amount, so a tiny market with a big ratio no longer draws everyone in. New companies start with 10% of revenue set aside, and you can turn it off or up at any time.
 
 ## Sites that supply your own company
 

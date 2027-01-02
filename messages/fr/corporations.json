@@ -235,7 +235,6 @@
       "advertisingCampaignsLabel": "Campagnes publicitaires comptabilisées",
       "advertisingCampaignsValue": "{units}/jour (facteur {factor})",
       "mediaAdvertisingExplanation": "Les unités médias mesurent l'activité totale d'audience. Le marché publicitaire peut appliquer d'autres limites.",
-      "activeCapacity": "Maintenir {percent}% de la capacité active",
       "recoveryExplanation": "Mettez la capacité excédentaire en veille tout en gardant une exploitation réduite. Les usines en veille paient moins d'entretien. Vous les conservez et pouvez les rouvrir gratuitement. Production, effectifs et entretien s'ajustent au prochain tour ; les engagements d'approvisionnement restent dus.",
       "activePlants": "Environ {active, number} sur {total, number} {total, plural, one {usine} other {usines}} en activité",
       "coldCost": "Entretien de capacité en veille : {amount}/tour",

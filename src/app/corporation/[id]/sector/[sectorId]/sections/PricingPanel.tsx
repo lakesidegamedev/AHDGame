@@ -300,9 +300,6 @@ export default function PricingPanel({
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-heading font-bold text-foreground">Pricing &amp; sales</h2>
-            <span className="rounded-md border border-card-border bg-card-muted/60 px-2 py-0.5 text-body-sm font-medium text-muted">
-              {targetLabel(saved.target)}
-            </span>
             <InfoTooltip
               width={290}
               trigger={
@@ -359,8 +356,8 @@ export default function PricingPanel({
           {isCeo && ownSite <= 0 && (
             <>
               {" "}
-              You can also <span className="font-semibold">Mothball</span> it from the Overview tab.
-              It keeps its plants and stops spending.
+              You can also pause its plants from the Overview tab. You keep them and pay only a
+              little upkeep.
             </>
           )}
         </div>
@@ -392,7 +389,6 @@ export default function PricingPanel({
               ? { ...single, usualPricePct: norm != null ? Math.round(norm * 100) : null }
               : null
           }
-          inputShare={pricing.inputShare ?? null}
           disabled={saving}
         />
         {(moved.length > 0 || message) && (

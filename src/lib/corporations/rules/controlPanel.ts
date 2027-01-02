@@ -77,7 +77,6 @@ export interface ToleranceStep {
   label: string;
   /** Turns of sales it will hold unsold before cutting the price. Null never cuts. */
   holdTurns: number | null;
-  detail: string;
 }
 
 /** Hold firm on the left, sell the goods on the right. "quick" is the rule every seller runs on today. */
@@ -86,31 +85,26 @@ export const TOLERANCE_STEPS: readonly ToleranceStep[] = [
     id: "never",
     label: "Never cut",
     holdTurns: null,
-    detail: "Keeps the price however much is left over.",
   },
   {
     id: "patient",
-    label: "Patient",
+    label: "Cut after 12 turns",
     holdTurns: 12,
-    detail: "Cuts once 12 turns of sales are left over.",
   },
   {
     id: "steady",
-    label: "Steady",
+    label: "Cut after 4 turns",
     holdTurns: 4,
-    detail: "Cuts once 4 turns of sales are left over.",
   },
   {
     id: "quick",
-    label: "Quick",
+    label: "Cut after 1 turn",
     holdTurns: 1,
-    detail: "Cuts once 1 turn of sales is left over.",
   },
   {
     id: "clear",
-    label: "Clear out",
+    label: "Cut right away",
     holdTurns: 0.25,
-    detail: "Cuts as soon as a quarter of a turn's sales is left over.",
   },
 ];
 
@@ -150,7 +144,6 @@ export function holdTurnsFor(id: ToleranceId): number | null | undefined {
 export interface InputBuyingStep {
   id: InputBuying;
   label: string;
-  detail: string;
 }
 
 const salesShare = (share: number) => `${Math.round(share * 100)}%`;
@@ -159,28 +152,23 @@ const salesShare = (share: number) => `${Math.round(share * 100)}%`;
 export const INPUT_BUYING_STEPS: readonly InputBuyingStep[] = [
   {
     id: "strict",
-    label: "Only cheap inputs",
-    detail: `Inputs may take up to ${salesShare(INPUT_BUYING_SALES_SHARE.strict)} of what the goods sell for.`,
+    label: `Max ${salesShare(INPUT_BUYING_SALES_SHARE.strict)} of sales`,
   },
   {
     id: "careful",
-    label: "Careful",
-    detail: `Inputs may take up to ${salesShare(INPUT_BUYING_SALES_SHARE.careful)} of what the goods sell for.`,
+    label: `Max ${salesShare(INPUT_BUYING_SALES_SHARE.careful)} of sales`,
   },
   {
     id: "normal",
     label: "Normal",
-    detail: "Pays a bit over the market price when goods are short.",
   },
   {
     id: "extra",
-    label: "Pay extra",
-    detail: `Pays up to ${INPUT_BUYING_PRICE_MULTIPLE.extra} times the market price.`,
+    label: `Up to ${INPUT_BUYING_PRICE_MULTIPLE.extra} times the price`,
   },
   {
     id: "any",
-    label: "At any cost",
-    detail: `Pays up to ${INPUT_BUYING_PRICE_MULTIPLE.any} times the market price.`,
+    label: `Up to ${INPUT_BUYING_PRICE_MULTIPLE.any} times the price`,
   },
 ];
 

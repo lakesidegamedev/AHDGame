@@ -45,6 +45,8 @@ describe("foundCorporation", () => {
       isPrivate: true,
       ceoId: f.input.character._id,
       ceoType: "character",
+      // A company nobody tunes still grows where a lasting shortage is worth a plant.
+      expansion: { sharePct: 10, focus: "profit" },
     });
     expect(
       (await f.db.collection("characters").findOne({ _id: f.input.character._id }))!.cashOnHand

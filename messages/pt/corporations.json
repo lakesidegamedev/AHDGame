@@ -235,7 +235,6 @@
       "advertisingCampaignsLabel": "Campanhas publicitárias contabilizadas",
       "advertisingCampaignsValue": "{units}/dia (fator {factor})",
       "mediaAdvertisingExplanation": "As unidades de mídia medem a atividade total de audiência. O mercado publicitário pode aplicar limites adicionais.",
-      "activeCapacity": "Manter {percent}% da capacidade ativa",
       "recoveryExplanation": "Estacione capacidade excedente mantendo uma operação menor ativa. Plantas estacionadas pagam manutenção reduzida. Você mantém as plantas e pode reabri-las gratuitamente. Produção, equipe e manutenção se ajustam no próximo turno; compromissos de fornecimento continuam valendo.",
       "activePlants": "Cerca de {active, number} de {total, number} {total, plural, one {planta} other {plantas}} operando",
       "coldCost": "Manutenção da capacidade estacionada: {amount}/turno",

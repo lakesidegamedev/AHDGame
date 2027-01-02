@@ -2,10 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Slider } from "@/components/ui/Slider";
-import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
+import { SmallButton } from "@/components/corporation/dense/DenseKit";
+import { WageSlider } from "@/components/corporation/ceo/controls/SiteSliders";
 import { InfoTooltip } from "@/components/InfoTooltip";
-import { WAGE_LEVEL_MIN, WAGE_LEVEL_MAX } from "@/lib/labour/laborCost";
 import { buildPeopleWagePreview } from "@/lib/labour/rules/peoplePreview";
 import {
   MONEY_PERIOD_FACTOR,
@@ -17,16 +16,6 @@ import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import PeriodToggle from "../components/PeriodToggle";
 import { formatCount, formatPercent, formatScore } from "@/lib/ui/numbers";
 import type { Financials, Margins, SectorData } from "../types";
-
-const WAGE_PRESETS = [
-  { val: 0.8, label: "0.80×" },
-  { val: 1.0, label: "1.00× Base" },
-  { val: 1.15, label: "1.15×" },
-  { val: 1.3, label: "1.30×" },
-  { val: 1.5, label: "1.50×" },
-  { val: 1.8, label: "1.80×" },
-  { val: WAGE_LEVEL_MAX, label: `${WAGE_LEVEL_MAX.toFixed(2)}× Max` },
-] as const;
 
 interface WageLevelPanelProps {
   sector: SectorData;
@@ -82,7 +71,7 @@ export default function WageLevelPanel({
 
   const activeLevel = sector.wageLevel ?? 1;
   const draft = roundWage(wageDraft);
-  const aboveBaseline = draft > 1;
+  const moved = Math.abs(draft - activeLevel) >= 0.005;
   const baselineVsMedian = sector.payVsMedian;
   const workers = sector.workers ?? 0;
   const workersDesired = sector.workersDesired ?? workers;
@@ -272,72 +261,36 @@ export default function WageLevelPanel({
       {/* CEO interactive controls + live 4-tile impact preview */}
       {isCeo ? (
         <div className="space-y-3.5 rounded-lg border border-card-border bg-background/50 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-body-sm text-muted">Presets:</span>
-              <div
-                className={`${PILL_TRACK} border border-card-border`}
-                role="group"
-                aria-label="Wage presets"
-              >
-                {WAGE_PRESETS.map((p) => {
-                  const isSelected = Math.abs(draft - p.val) < 0.005;
-                  return (
-                    <button
-                      key={p.val}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => onWageChange(p.val)}
-                      className={`px-2 py-0.5 text-body-sm tabular-nums ${pillClass(isSelected)}`}
-                    >
-                      {p.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <span className="text-body-sm text-muted">
-              {Math.abs(draft - activeLevel) < 0.005
-                ? "Drag slider to preview cash & labour impact"
-                : `Unsaved change: ${formatScore(activeLevel, 2)}× → ${formatScore(draft, 2)}×`}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Slider
-              min={WAGE_LEVEL_MIN}
-              max={WAGE_LEVEL_MAX}
-              step={0.01}
-              value={draft}
-              onChange={(e) => onWageChange(roundWage(Number(e.target.value)))}
-              variant={aboveBaseline ? "error" : "success"}
-              className="flex-1"
-            />
-            <input
-              type="number"
-              min={WAGE_LEVEL_MIN}
-              max={WAGE_LEVEL_MAX}
-              step={0.01}
-              value={draft}
-              onChange={(e) =>
-                onWageChange(
-                  roundWage(
-                    Math.max(WAGE_LEVEL_MIN, Math.min(WAGE_LEVEL_MAX, Number(e.target.value)))
-                  )
-                )
-              }
-              className="w-20 rounded-lg border border-card-border bg-card px-2.5 py-1.5 text-body font-semibold tabular-nums focus:border-primary/60 focus:outline-none"
-            />
-            <span className="text-body text-muted">×</span>
-            <button
-              type="button"
-              onClick={onSave}
+          <div>
+            <WageSlider
+              value={Math.round(draft * 100)}
+              saved={Math.round(activeLevel * 100)}
+              onChange={(percent) => onWageChange(percent / 100)}
               disabled={wageSaving}
-              className="rounded-lg bg-primary px-4 py-2 text-body-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:bg-card-border disabled:text-muted"
-            >
-              {wageSaving ? "Saving..." : "Set wage"}
-            </button>
+            />
           </div>
+          {(moved || wageMessage) && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {wageMessage && (
+                <span
+                  role="status"
+                  className={`text-body-sm font-medium ${wageError ? "text-error" : "text-success"}`}
+                >
+                  {wageMessage}
+                </span>
+              )}
+              {moved && (
+                <>
+                  <SmallButton disabled={wageSaving} onClick={() => onWageChange(activeLevel)}>
+                    Undo
+                  </SmallButton>
+                  <SmallButton tone="primary" disabled={wageSaving} onClick={onSave}>
+                    {wageSaving ? "Saving" : "Save wages"}
+                  </SmallButton>
+                </>
+              )}
+            </div>
+          )}
 
           {/* Live 4-tile impact preview */}
           <div
@@ -427,22 +380,6 @@ export default function WageLevelPanel({
               </p>
             </div>
           </div>
-
-          {preview.currentBillPerTurn != null &&
-            preview.projectedBillPerTurn != null &&
-            formatCost && (
-              <p className="text-body-sm text-muted" role="status">
-                Wage bill at {formatScore(draft, 2)}×: about{" "}
-                {formatCost(preview.projectedBillPerTurn)} per turn, now{" "}
-                {formatCost(preview.currentBillPerTurn)}. An estimate: output and other costs held
-                constant.
-              </p>
-            )}
-          {wageMessage && (
-            <p className={`text-body-sm font-medium ${wageError ? "text-error" : "text-success"}`}>
-              {wageMessage}
-            </p>
-          )}
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-card-border bg-background/40 px-3.5 py-2.5 text-body-sm">

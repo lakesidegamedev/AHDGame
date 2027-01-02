@@ -1,3 +1,4 @@
+import { FOUNDING_EXPANSION } from "@/lib/corporations/rules/expansion";
 import { afterCommit } from "@/lib/db/sessionDb";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
@@ -586,6 +587,7 @@ async function foundCorporationInTransaction({
     marketingStrength: 10,
     logisticsBudget: 0,
     logisticsStrength: 0,
+    expansion: { ...FOUNDING_EXPANSION },
     ceoSalary: 0,
     totalShares: totalSharesAtFounding,
     boardMode,

@@ -235,7 +235,6 @@
       "advertisingCampaignsLabel": "Gezählte Werbekampagnen",
       "advertisingCampaignsValue": "{units}/Tag ({factor} Faktor)",
       "mediaAdvertisingExplanation": "Medien-Einheiten messen die gesamte Publikumsaktivität. Der Werbemarkt kann weitere Grenzen anwenden.",
-      "activeCapacity": "{percent}% der Kapazität aktiv halten",
       "recoveryExplanation": "Parke überschüssige Kapazität und halte einen kleineren Betrieb am Laufen. Geparkte Werke zahlen reduzierten Unterhalt. Du behältst die Werke und kannst sie kostenlos wieder öffnen. Produktion, Personal und Unterhalt passen sich nächste Runde an; Lieferverpflichtungen gelten weiter.",
       "activePlants": "Etwa {active, number} von {total, number} {total, plural, one {Werk} other {Werken}} in Betrieb",
       "coldCost": "Unterhalt geparkter Kapazität: {amount}/Runde",

@@ -31,8 +31,8 @@ describe("capacity recovery choice", () => {
         />
       </NextIntlClientProvider>
     );
-    fireEvent.change(screen.getByRole("slider", { name: /Keep 100%/ }), {
-      target: { value: "25" },
+    fireEvent.change(screen.getByRole("slider", { name: "Plants running" }), {
+      target: { value: "5" },
     });
     // Counted in plants; the units stay on hover.
     const active = screen.getByText("About 10 of 40 plants running");
@@ -43,7 +43,7 @@ describe("capacity recovery choice", () => {
     expect(onResize).toHaveBeenCalledWith(25);
   });
 
-  it("unifies immediate Mothball (0%) and quick percentage presets inside the capacity card", () => {
+  it("pauses every plant from the left end of the slider", () => {
     const onResize = vi.fn();
     const onMothball = vi.fn();
     const plants = {
@@ -65,12 +65,11 @@ describe("capacity recovery choice", () => {
       </NextIntlClientProvider>
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "50%" }));
-    expect(screen.getByText("About 20 of 40 plants running")).toBeTruthy();
+    fireEvent.change(screen.getByRole("slider", { name: "Plants running" }), {
+      target: { value: "0" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Apply capacity setting" }));
-    expect(onResize).toHaveBeenCalledWith(50);
-
-    fireEvent.click(screen.getByRole("button", { name: "Mothball (0%)" }));
+    expect(onResize).not.toHaveBeenCalled();
     expect(onMothball).toHaveBeenCalledOnce();
   });
 });
