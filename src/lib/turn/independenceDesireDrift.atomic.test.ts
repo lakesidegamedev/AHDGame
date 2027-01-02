@@ -16,7 +16,12 @@ vi.mock("@/lib/governorOffice/devolution/queries", () => ({
         delta: 0.1,
         policy: "pro",
         westminsterPolicy: "anti",
-        inputs: { regionalApproval: 65, nationalApproval: 45, inflationPercent: 3 },
+        inputs: {
+          regionalApproval: 65,
+          nationalApproval: 45,
+          inflationPercent: 3,
+          unemploymentGap: 0,
+        },
         drivers: {},
       },
     ];

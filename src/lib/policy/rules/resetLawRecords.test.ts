@@ -63,4 +63,15 @@ describe("reset law statute rows", () => {
     expect(Object.keys(provenance)).toEqual(["resetLaw:L17"]);
     expect(provenance["resetLaw:L17"]).toMatchObject({ title: "New Deal Bill", enactedYear: 1993 });
   });
+
+  it("attaches lever notes for national lever laws and omits them on regional rows", () => {
+    expect(
+      buildResetLawRecord({ ...row, familyId: "L07", choice: "far_right", scope: "national" })
+        .leverNote
+    ).toBe("Import shipping cost: 20% lower than opening law.");
+    expect(
+      buildResetLawRecord({ ...row, familyId: "L07", choice: "far_right", scope: "regional" })
+        .leverNote
+    ).toBeUndefined();
+  });
 });

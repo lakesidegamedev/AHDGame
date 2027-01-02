@@ -1098,6 +1098,7 @@ async function processCorporationTurnWithProducts(
     domesticIncomeByOperatingState,
     foreignIncomeByOperatingState,
     growthInvestmentByOperatingState,
+    monopolyChargeByCountry,
     totalRevenueGenerated,
     totalIncomeGenerated,
     sectorsProcessed,
@@ -1132,6 +1133,7 @@ async function processCorporationTurnWithProducts(
   // work this turn deferred (the trade receipt archive) must stay deferred.
   const { nppNewSectors } = await runCorporationTurnSideEffects({
     db,
+    monopolyChargeByCountry,
     funded,
     marketGovernorConfig,
     phaseStartedAt,

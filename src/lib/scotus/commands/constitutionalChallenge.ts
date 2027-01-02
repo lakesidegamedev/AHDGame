@@ -18,7 +18,13 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
-import { politicalGroupsCollection } from "@/lib/db/repositories/politicalGroups";
+import {
+  politicalGroupLedgerCollection,
+  politicalGroupsCollection,
+} from "@/lib/db/repositories/politicalGroups";
+import type { GovernorExecutiveOrder } from "@/lib/db/types/governorExecutiveOrder";
+import { makePoliticalLedgerEntry } from "@/lib/pacs/ledger";
+import { pacRulesForCountry } from "@/lib/pacs/rules/config";
 import { rescindOrder } from "@/lib/governorOffice/orders/rescindOrder";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { createSystemNewsPost } from "@/lib/news";
@@ -30,6 +36,9 @@ import {
   US_CONGRESSIONAL_LEADERSHIP_STANDING_ROLES,
   deriveGovernorOrderChallengeProfile,
   derivePacLawChallengeLean,
+  challengeVotingClosed,
+  challengeVotingCloseTurn,
+  PAC_AUDIT_CHALLENGE_LEAN,
   isChallengeFilingOnCooldown,
   resolveChallengeStandingRole,
   tallyConstitutionalChallengeVotes,
@@ -44,7 +53,7 @@ export interface ChallengeActor {
 
 export interface FileConstitutionalChallengeInput {
   targetType: ConstitutionalChallengeTargetType;
-  /** Stringified ObjectId for governor_executive_order, or "US" for pac_contribution_law. */
+  /** Stringified ObjectId for an order or an audited PAC, or "US" for pac_contribution_law. */
   targetId: string;
 }
 
@@ -76,6 +85,82 @@ async function emitJudicialWire(title: string, body: string, db: Db): Promise<vo
       ),
     ]);
   }).catch(() => {});
+}
+
+/** How the docket describes an executive order, and which way it leans. */
+export async function describeOrderTarget(db: Db, order: GovernorExecutiveOrder) {
+  const legType = await legislationTypesCollection(db).findOne(
+    { _id: order.legislationTypeId },
+    { projection: { name: 1, policyOptions: 1, taxSlider: 1, taxRateChange: 1 } }
+  );
+  const beforeOpt = legType?.policyOptions?.[order.policyOptionIndexBefore];
+  const afterOpt = legType?.policyOptions?.[order.policyOptionIndexAfter];
+  const profile = deriveGovernorOrderChallengeProfile({
+    effectDirection: order.effectDirection,
+    economicBefore: order.economicBefore ?? beforeOpt?.economic,
+    economicAfter: afterOpt?.economic,
+    socialBefore: order.socialBefore ?? beforeOpt?.social,
+    socialAfter: afterOpt?.social,
+    isTaxOrder: Boolean(legType?.taxSlider || legType?.taxRateChange),
+  });
+  return {
+    axis: profile.axis,
+    targetLean: profile.targetLean,
+    targetTitle: `${order.stateId} Executive Order: ${legType?.name ?? order.legislationTypeId}`,
+    targetSummary: `Issued by ${order.issuedByName} on turn ${order.issuedAtTurn} (expires turn ${order.expiresAtTurn}).`,
+  };
+}
+
+/** Put a challenge on the docket and announce it. */
+export async function docketChallenge(
+  db: Db,
+  input: Omit<
+    ConstitutionalChallenge,
+    "_id" | "countryId" | "status" | "votes" | "createdAt" | "updatedAt"
+  >
+): Promise<ConstitutionalChallenge> {
+  const now = new Date();
+  const challenge: ConstitutionalChallenge = {
+    _id: new ObjectId(),
+    countryId: "US",
+    ...input,
+    status: "pending",
+    votes: {},
+    createdAt: now,
+    updatedAt: now,
+  };
+  await constitutionalChallengesCollection(db).insertOne(challenge);
+  await emitJudicialWire(
+    `Constitutional Challenge Filed: ${challenge.targetTitle}`,
+    `${challenge.filedByName} (${challenge.filedByRole.split("_").join(" ")}) petitioned the US Supreme Court to review ${challenge.targetTitle}. ${challenge.targetSummary}`,
+    db
+  );
+  return challenge;
+}
+
+/** The PAC this character heads that is under an audit it can still appeal. */
+async function appealableAudit(db: Db, characterId: ObjectId, currentTurn: number) {
+  const group = await politicalGroupsCollection(db).findOne({
+    countryId: "US",
+    headCharacterId: characterId,
+    restrictedUntilTurn: { $gt: currentTurn },
+  });
+  if (!group?.lastAudit || group.restrictedUntilTurn == null) return null;
+  const earlier = await constitutionalChallengesCollection(db).findOne({
+    countryId: "US",
+    targetType: "pac_audit",
+    targetId: group._id.toString(),
+    auditTurn: group.lastAudit.turn,
+  });
+  return earlier
+    ? null
+    : { group, audit: group.lastAudit, restrictedUntilTurn: group.restrictedUntilTurn };
+}
+
+function auditTargetSummary(fineAmount: number, restrictedUntilTurn: number): string {
+  const fine =
+    fineAmount > 0 ? `Fined $${fineAmount.toLocaleString("en-US")} and barred` : "Barred";
+  return `${fine} from buying ads or lobbying until turn ${restrictedUntilTurn}.`;
 }
 
 /**
@@ -128,7 +213,8 @@ export async function resolveCharacterChallengeStanding(
 
 /**
  * File a new constitutional challenge on the US Supreme Court docket against an
- * active governor executive order or the enacted US PAC contribution law.
+ * active governor executive order, the enacted US PAC contribution law, or an
+ * audit of the PAC they head.
  */
 export async function fileConstitutionalChallenge(
   db: Db,
@@ -174,6 +260,9 @@ export async function fileConstitutionalChallenge(
   let stateId: string | undefined;
   let axis: "economic" | "social" = "economic";
   let targetLean = 0;
+  let votingClosesAtTurn = challengeVotingCloseTurn(currentTurn);
+  let auditTurn: number | undefined;
+  let filedByRole = standingRole;
 
   if (input.targetType === "governor_executive_order") {
     if (!isHexObjectIdString(normalizedTargetId)) {
@@ -188,27 +277,11 @@ export async function fileConstitutionalChallenge(
       return { ok: false, status: 404, error: "Active US governor executive order not found." };
     }
 
-    const legType = await legislationTypesCollection(db).findOne(
-      { _id: order.legislationTypeId },
-      { projection: { name: 1, policyOptions: 1, taxSlider: 1, taxRateChange: 1 } }
-    );
-    const beforeOpt = legType?.policyOptions?.[order.policyOptionIndexBefore];
-    const afterOpt = legType?.policyOptions?.[order.policyOptionIndexAfter];
-    const profile = deriveGovernorOrderChallengeProfile({
-      effectDirection: order.effectDirection,
-      economicBefore: order.economicBefore ?? beforeOpt?.economic,
-      economicAfter: afterOpt?.economic,
-      socialBefore: order.socialBefore ?? beforeOpt?.social,
-      socialAfter: afterOpt?.social,
-      isTaxOrder: Boolean(legType?.taxSlider || legType?.taxRateChange),
-    });
-
+    const described = await describeOrderTarget(db, order);
     normalizedTargetId = order._id.toString();
     stateId = order.stateId;
-    axis = profile.axis;
-    targetLean = profile.targetLean;
-    targetTitle = `${order.stateId} Executive Order: ${legType?.name ?? order.legislationTypeId}`;
-    targetSummary = `Issued by ${order.issuedByName} on turn ${order.issuedAtTurn} (expires turn ${order.expiresAtTurn}).`;
+    votingClosesAtTurn = challengeVotingCloseTurn(currentTurn, order.expiresAtTurn);
+    ({ axis, targetLean, targetTitle, targetSummary } = described);
   } else if (input.targetType === "pac_contribution_law") {
     normalizedTargetId = "US";
     const gameState = await gameStateCollection(db).findOne(
@@ -235,7 +308,23 @@ export async function fileConstitutionalChallenge(
       allowPersonalPacContributions: usPacLaw.allowPersonalPacContributions,
       allowCampaignFundPacContributions: usPacLaw.allowCampaignFundPacContributions,
       allowCorporatePacContributions: usPacLaw.allowCorporatePacContributions,
+      coolingOffTurns: usPacLaw.coolingOffTurns,
     });
+  } else if (input.targetType === "pac_audit") {
+    const appeal = await appealableAudit(db, character._id, currentTurn);
+    if (!appeal || appeal.group._id.toString() !== normalizedTargetId) {
+      return {
+        ok: false,
+        status: 404,
+        error: "Only the head of a PAC under audit can appeal it, and only once per audit.",
+      };
+    }
+    filedByRole = "pac_head";
+    auditTurn = appeal.audit.turn;
+    targetLean = PAC_AUDIT_CHALLENGE_LEAN;
+    votingClosesAtTurn = challengeVotingCloseTurn(currentTurn, appeal.restrictedUntilTurn);
+    targetTitle = `Campaign Finance Audit of ${appeal.group.name}`;
+    targetSummary = auditTargetSummary(appeal.audit.fineAmount, appeal.restrictedUntilTurn);
   } else {
     return { ok: false, status: 400, error: "Unsupported constitutional challenge target type." };
   }
@@ -254,33 +343,21 @@ export async function fileConstitutionalChallenge(
     };
   }
 
-  const now = new Date();
-  const filerName = character.name?.trim() || "Petitioner";
-  const challenge: ConstitutionalChallenge = {
-    _id: new ObjectId(),
-    countryId: "US",
+  const challenge = await docketChallenge(db, {
     targetType: input.targetType,
     targetId: normalizedTargetId,
     targetTitle,
     targetSummary,
     ...(stateId ? { stateId } : {}),
+    ...(auditTurn != null ? { auditTurn } : {}),
     axis,
     targetLean,
     filedByCharacterId: character._id,
-    filedByName: filerName,
-    filedByRole: standingRole,
+    filedByName: character.name?.trim() || "Petitioner",
+    filedByRole,
     filedAtTurn: currentTurn,
-    status: "pending",
-    votes: {},
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  await challengesCol.insertOne(challenge);
-
-  const wireTitle = `Constitutional Challenge Filed: ${targetTitle}`;
-  const wireBody = `${filerName} (${standingRole.split("_").join(" ")}) petitioned the US Supreme Court to review ${targetTitle}. ${targetSummary}`;
-  await emitJudicialWire(wireTitle, wireBody, db);
+    votingClosesAtTurn,
+  });
 
   return { ok: true, challenge };
 }
@@ -353,6 +430,24 @@ export async function castConstitutionalChallengeVote(
     return { ok: false, status: 404, error: "Constitutional challenge not found." };
   }
 
+  return {
+    ok: true,
+    challenge: await settleConstitutionalChallenge(db, updated, character._id, currentTurn, now),
+  };
+}
+
+/**
+ * Counts the bench on a pending challenge and enforces the ruling once the votes
+ * decide it. Returns the challenge as it stands afterwards.
+ */
+async function settleConstitutionalChallenge(
+  db: Db,
+  updated: ConstitutionalChallenge,
+  decidedBy: ObjectId | undefined,
+  currentTurn: number,
+  now: Date
+): Promise<ConstitutionalChallenge> {
+  const challengesCol = constitutionalChallengesCollection(db);
   const allSeats = await supremeCourtSeatsCollection(db)
     .find({ countryId: "US" })
     .sort({ seatNumber: 1 })
@@ -385,17 +480,21 @@ export async function castConstitutionalChallengeVote(
     };
   });
 
-  const result = tallyConstitutionalChallengeVotes(voteInputs, {
-    axis: updated.axis,
-    targetLean: updated.targetLean,
-  });
+  const result = tallyConstitutionalChallengeVotes(
+    voteInputs,
+    {
+      axis: updated.axis,
+      targetLean: updated.targetLean,
+    },
+    challengeVotingClosed(updated, currentTurn)
+  );
 
   if (result.outcome === "pending") {
-    return { ok: true, challenge: { ...updated, tally: result.tally } };
+    return { ...updated, tally: result.tally };
   }
 
   const settle = await challengesCol.updateOne(
-    { _id: challengeOid, countryId: "US", status: "pending" },
+    { _id: updated._id, countryId: "US", status: "pending" },
     {
       $set: {
         status: result.outcome,
@@ -416,7 +515,7 @@ export async function castConstitutionalChallengeVote(
             orderId: new ObjectId(updated.targetId),
             countryId: "US",
             stateId: updated.stateId,
-            rescindedByCharacterId: character._id,
+            ...(decidedBy ? { rescindedByCharacterId: decidedBy } : {}),
           });
           if (rescindRes.status >= 400) {
             enforcementFailedNote = " (Order reversion requires administrative review.)";
@@ -424,6 +523,8 @@ export async function castConstitutionalChallengeVote(
         } catch {
           enforcementFailedNote = " (Order reversion requires administrative review.)";
         }
+      } else if (updated.targetType === "pac_audit") {
+        await quashPacAudit(db, updated, currentTurn, now);
       } else if (updated.targetType === "pac_contribution_law") {
         // Only clear the override if it was already in effect when this challenge was filed.
         await gameStateCollection(db).updateOne(
@@ -446,7 +547,9 @@ export async function castConstitutionalChallengeVote(
           ? enforcementFailedNote
             ? `The executive order was ruled unconstitutional.${enforcementFailedNote}`
             : "The executive order has been rescinded and prior state policy reverted."
-          : "The federal PAC contribution law override has been invalidated, restoring constitutional defaults."
+          : updated.targetType === "pac_audit"
+            ? "The fine is refunded and the group may spend again."
+            : "The federal PAC contribution law override has been invalidated, restoring constitutional defaults."
         : "The challenged measure remains in force.";
     const wireTitle = `SCOTUS Ruling (${rulingLabel}): ${updated.targetTitle}`;
     const wireBody = `By a ${result.tally.uphold}-${result.tally.strikeDown} vote, the US Supreme Court ${
@@ -455,11 +558,68 @@ export async function castConstitutionalChallengeVote(
     await emitJudicialWire(wireTitle, wireBody, db);
   }
 
-  const settled = await challengesCol.findOne({ _id: challengeOid, countryId: "US" });
-  return {
-    ok: true,
-    challenge: settled ?? { ...updated, status: result.outcome, tally: result.tally },
+  const settled = await challengesCol.findOne({ _id: updated._id, countryId: "US" });
+  return settled ?? { ...updated, status: result.outcome, tally: result.tally };
+}
+
+/** Refund the fine and lift the freeze, unless a newer audit has replaced this one. */
+async function quashPacAudit(
+  db: Db,
+  challenge: ConstitutionalChallenge,
+  turn: number,
+  now: Date
+): Promise<void> {
+  const filter = {
+    _id: new ObjectId(challenge.targetId),
+    "lastAudit.turn": challenge.auditTurn,
   };
+  const group = await politicalGroupsCollection(db).findOne(filter);
+  if (!group?.lastAudit) return;
+  const refund = group.lastAudit.fineAmount;
+  const quashed = await politicalGroupsCollection(db).updateOne(filter, {
+    $inc: { treasury: refund },
+    // Scrutiny left at the limit would trigger a fresh audit on the next ad.
+    $min: { scrutiny: Math.floor(pacRulesForCountry(group.countryId).scrutinyThreshold / 2) },
+    $set: { restrictedUntilTurn: null, lastAudit: null, updatedAt: now },
+  });
+  if (quashed.modifiedCount !== 1 || refund <= 0) return;
+  await politicalGroupLedgerCollection(db).insertOne(
+    makePoliticalLedgerEntry({
+      groupId: group._id,
+      countryId: group.countryId,
+      turn,
+      createdAt: now,
+      type: "audit_refund",
+      direction: "credit",
+      amount: refund,
+      actorKind: "system",
+      actorName: "US Supreme Court",
+      memo: "The court quashed the audit",
+    })
+  );
+}
+
+/** Settles every pending challenge the bench can already decide, or whose voting has closed. */
+export async function settlePendingConstitutionalChallenges(
+  db: Db,
+  currentTurn: number,
+  now: Date
+): Promise<number> {
+  const pending = await constitutionalChallengesCollection(db)
+    .find({ countryId: "US", status: "pending" })
+    .toArray();
+  let settled = 0;
+  for (const challenge of pending) {
+    const after = await settleConstitutionalChallenge(
+      db,
+      challenge,
+      challenge.filedByCharacterId,
+      currentTurn,
+      now
+    );
+    if (after.status !== "pending") settled += 1;
+  }
+  return settled;
 }
 
 /**
@@ -489,7 +649,8 @@ export async function listConstitutionalChallenges(
 export async function listChallengeableTargets(
   db: Db,
   countryId: string,
-  existingChallenges: readonly ConstitutionalChallenge[]
+  existingChallenges: readonly ConstitutionalChallenge[],
+  characterId?: ObjectId
 ): Promise<ChallengeableTargetOption[]> {
   if (!countryHasFeature("supremeCourtDocket", countryId.toUpperCase())) return [];
 
@@ -512,6 +673,18 @@ export async function listChallengeableTargets(
   ]);
 
   const options: ChallengeableTargetOption[] = [];
+  const appeal = characterId
+    ? await appealableAudit(db, characterId, await getCurrentTurn(db))
+    : null;
+  if (appeal) {
+    options.push({
+      targetType: "pac_audit",
+      targetId: appeal.group._id.toString(),
+      label: `Campaign finance audit of ${appeal.group.name}`,
+      summary: auditTargetSummary(appeal.audit.fineAmount, appeal.restrictedUntilTurn),
+      alreadyChallenged: false,
+    });
+  }
   const usPacLaw = gameState?.pacContributionLawsByCountry?.US;
   if (usPacLaw) {
     options.push({
@@ -526,6 +699,7 @@ export async function listChallengeableTargets(
         allowPersonalPacContributions: usPacLaw.allowPersonalPacContributions,
         allowCampaignFundPacContributions: usPacLaw.allowCampaignFundPacContributions,
         allowCorporatePacContributions: usPacLaw.allowCorporatePacContributions,
+        coolingOffTurns: usPacLaw.coolingOffTurns,
       }),
       alreadyChallenged: pendingKeys.has("pac_contribution_law:US"),
     });

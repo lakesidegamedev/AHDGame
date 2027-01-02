@@ -11,7 +11,12 @@ const makeData = (canManage = true) => ({
   canManage,
   stances: { SCO: { policy: "independence", changedAtTurn: 99 } },
   regions: ["WAL", "SCO", "NIR"].map((stateId) => {
-    const inputs = { regionalApproval: 70, nationalApproval: 60, inflationPercent: 3 };
+    const inputs = {
+      regionalApproval: 70,
+      nationalApproval: 60,
+      inflationPercent: 3,
+      unemploymentGap: 0,
+    };
     const policy = stateId === "WAL" ? ("pro" as const) : ("independence" as const);
     const westminsterPolicy = stateId === "NIR" ? ("independence" as const) : ("anti" as const);
     return {

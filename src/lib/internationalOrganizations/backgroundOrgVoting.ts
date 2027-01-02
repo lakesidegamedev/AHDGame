@@ -56,6 +56,7 @@ const RESOLUTION_KINDS: OrganizationResolutionType[] = [
   "set_dues",
   "set_posture",
   "fund_agency",
+  "suspend_member",
   "declare_war",
   "join_conflict",
 ];
@@ -116,7 +117,9 @@ function legislationBallot(item: OrganizationLegislation): BackgroundBallot {
         ? (item.sanctionsTargetCountryId ?? null)
         : item.type === "joint_statement"
           ? (item.jointStatementSubjectCountryId ?? null)
-          : null,
+          : item.type === "suspend_member"
+            ? (item.suspendedCountryId ?? null)
+            : null,
     stance: item.jointStatementStance ?? null,
     sanctionsAll: item.sanctionsCommodity === "all",
     aidDonorId: item.aidDonorCountryId ?? null,
@@ -159,7 +162,8 @@ export function backgroundMembersOf(
 export async function castBackgroundOrgVotes(
   db: Db,
   currentTurn: number,
-  tierSnapshot?: CountryTierSnapshot
+  tierSnapshot?: CountryTierSnapshot,
+  preloadedMemberships?: readonly { organizationId: string; countryId: string }[]
 ): Promise<number> {
   const tiers = tierSnapshot ?? (await loadCountryTiers(db));
   if (tiers.backgroundIds.length === 0) return 0;
@@ -180,13 +184,21 @@ export async function castBackgroundOrgVotes(
       ...elections.map((item) => item.organizationId),
     ]),
   ];
-  const membershipsCol = await getOrganizationMembershipsCollection(db);
-  const memberships = await membershipsCol
-    .find(
-      { organizationId: { $in: orgIds }, countryId: { $in: tiers.backgroundIds } },
-      { projection: { organizationId: 1, countryId: 1 } }
-    )
-    .toArray();
+  const orgIdSet = new Set(orgIds);
+  const backgroundIdSet = new Set<string>(tiers.backgroundIds);
+  const memberships =
+    preloadedMemberships && preloadedMemberships.length > 0
+      ? preloadedMemberships.filter(
+          (m) => orgIdSet.has(m.organizationId) && backgroundIdSet.has(m.countryId)
+        )
+      : await (
+          await getOrganizationMembershipsCollection(db)
+        )
+          .find(
+            { organizationId: { $in: orgIds }, countryId: { $in: tiers.backgroundIds } },
+            { projection: { organizationId: 1, countryId: 1 } }
+          )
+          .toArray();
   if (memberships.length === 0) return 0;
 
   const backgroundByOrg = new Map<string, string[]>();
@@ -218,6 +230,7 @@ export async function castBackgroundOrgVotes(
       item.proposingCountryId,
       item.sanctionsTargetCountryId,
       item.jointStatementSubjectCountryId,
+      item.suspendedCountryId,
       item.aidRecipientCountryId,
     ]) {
       if (id) related.add(id);

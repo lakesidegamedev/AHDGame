@@ -82,7 +82,11 @@ import {
   isRpUnicameralNationalRouting,
   shouldRouteUsHouseBillDirectlyToExecutive,
 } from "./rpChamberRouting";
-import { openPresidentialRatification } from "@/lib/countries/us/elections/presidentialRatification";
+import { billHasUpperChamberReform } from "@/lib/constitution/upperChamberAmendment";
+import {
+  isFinalAmendmentStage,
+  openForPassedBill,
+} from "@/lib/constitution/upperChamberAmendmentRatification";
 
 export { shouldRouteUsHouseBillDirectlyToExecutive };
 
@@ -829,15 +833,11 @@ async function closeChamberVoteStage(
         return;
       }
 
-      if (bill.usPresidentialAmendment && stage.voteField === "otherChamberVotes") {
-        const opened = await openPresidentialRatification(
-          db,
-          bill,
-          { _id: bill._id, status: bill.status, ...claimRevision },
-          fields,
-          currentTurn,
-          now
-        );
+      if (
+        isFinalAmendmentStage(config.stages, stage.voteField) &&
+        (bill.usPresidentialAmendment || billHasUpperChamberReform(bill.provisions))
+      ) {
+        const opened = await openForPassedBill(db, bill, claimRevision, fields, currentTurn, now);
         if (opened) {
           await resolveNotifier(config)(db, bill, "ratifying");
           recordTransition(result, "ratifying", bill, stage.status, currentTurn);
@@ -1362,11 +1362,11 @@ async function closeConcurrentVoteStage(
         return;
       }
 
-      if (bill.usPresidentialAmendment) {
-        const opened = await openPresidentialRatification(
+      if (bill.usPresidentialAmendment || billHasUpperChamberReform(bill.provisions)) {
+        const opened = await openForPassedBill(
           db,
           bill,
-          { _id: bill._id, status: bill.status, ...claimRevision },
+          claimRevision,
           { ...fields, passedOriginAt: now },
           currentTurn,
           now

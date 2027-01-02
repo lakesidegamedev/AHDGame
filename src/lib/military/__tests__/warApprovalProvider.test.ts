@@ -3,7 +3,7 @@ import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { ConflictDoc } from "@/lib/db/types/conflict";
 import { computeWarApproval } from "../warApproval";
-import { resolvedWarDefeatEffect } from "../rules/warDefeat";
+import { resolvedWarOutcomeEffect } from "../rules/warDefeat";
 
 function cursorOf<T>(data: T[]) {
   return {
@@ -120,9 +120,30 @@ describe("computeWarApproval", () => {
     expect(
       chipOf(await computeWarApproval(db as unknown as Db, "US", 210, fresh), "war_defeat")?.effect
     ).toBe(-1.2);
-    expect(resolvedWarDefeatEffect(resolved, "US", 243)).toBeCloseTo(0, 5);
+    expect(resolvedWarOutcomeEffect(resolved, "US", 243)).toBeCloseTo(0, 5);
     expect(
       chipOf(await computeWarApproval(db as unknown as Db, "US", 244, fresh), "war_defeat")
+    ).toBeUndefined();
+  });
+
+  it("credits a winner once, smaller than a defeat, and fades it out", async () => {
+    const won = (id: string) =>
+      conflict({
+        _id: id,
+        status: "resolved",
+        endTurn: 100,
+        outcome: { winner: "B", note: "" },
+      });
+    wire([won("war_one"), won("war_two")]);
+    const fresh100 = await computeWarApproval(db as unknown as Db, "RU", 100, fresh);
+    expect(chipOf(fresh100, "war_victory")?.effect).toBe(3);
+    expect(chipOf(fresh100, "war_defeat")).toBeUndefined();
+    wire([won("war_one")]);
+    expect(
+      chipOf(await computeWarApproval(db as unknown as Db, "RU", 172, fresh), "war_victory")?.effect
+    ).toBe(1.5);
+    expect(
+      chipOf(await computeWarApproval(db as unknown as Db, "RU", 244, fresh), "war_victory")
     ).toBeUndefined();
   });
 

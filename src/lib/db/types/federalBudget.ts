@@ -103,6 +103,8 @@ export interface FederalRevenue {
    * part of `total`.
    */
   automationLevy?: number;
+  /** Monopoly charge kept by the Treasury, annualised. Paid on collection, so not part of `total`. */
+  monopolyCharge?: number;
   /**
    * Gross receipts subject to the era Laffer cap: ordinary taxes plus
    * tax-like enacted-law revenue, before compression. Exposed so fiscal UI can
@@ -725,6 +727,10 @@ export interface FederalBudget {
   treasuryCashLocal?: number;
   /** Automation levies swept into Treasury cash on the latest funded turn (local currency). */
   automationLevyReceiptsLocal?: number;
+  /** Monopoly charge kept by the Treasury on the latest turn, after rivals were paid (local currency). */
+  monopolyChargeReceiptsLocal?: number;
+  /** Public anger at dominant companies, 0 to 100, weighted by sales on the latest turn. */
+  marketPowerPressure?: number;
   /**
    * Latest single-turn real-economy universal corporate tax collections (local currency),
    * annualized and netted against GDP background proxies in `calculateFederalRevenue`.

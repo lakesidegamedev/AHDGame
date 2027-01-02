@@ -124,7 +124,10 @@ export function buildResetDepartmentFinanceReadModel(input: {
       account.encumbered === 0 &&
       account.arrears === 0
         ? ZERO_BUDGET_OFFICE_EXPLANATION
-        : "This is the department's share of existing national spending, net of regional grants. A Cabinet member may request more or less for each service; actual delivery cannot exceed paid funds and capacity.",
+        : "This is the department's share of existing national spending, net of regional grants. A Cabinet member may request more or less for each service; actual delivery cannot exceed paid funds and capacity." +
+          ((account.lastCapacityPercent ?? 100) < 100
+            ? ` Nobody held this seat last turn, so the department delivered ${100 - account.lastCapacityPercent!}% less than its money could pay for.`
+            : ""),
     annualAuthority: account.annualAuthority,
     balance: account.balance,
     availableBalance: Math.max(0, account.balance - account.encumbered),

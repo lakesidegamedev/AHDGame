@@ -1,3 +1,6 @@
+vi.mock("@/lib/db/repositories/orgCompliance", () => ({
+  orgComplianceCollection: () => ({ find: () => ({ toArray: async () => [] }) }),
+}));
 vi.mock("@/lib/internationalOrganizations/resolvePendingResolution", () => ({
   withPendingOrganizationResolution: async (
     db: unknown,

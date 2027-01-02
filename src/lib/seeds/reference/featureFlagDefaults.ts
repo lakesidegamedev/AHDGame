@@ -46,6 +46,8 @@ export const DEFAULT_GAME_STATE_FLAGS = {
   nppTurnoverEnabled: true,
   // NPP parties splinter, found and fold; bounds the seat-share ratchet.
   nppPartyRenewalEnabled: true,
+  // Caretaker NPP chairs act for chairless parties (suggestion 529).
+  nppCaretakerPartyChairsEnabled: true,
   nppForeignPolicyMode: "active",
   nppForeignPolicyStage: "war",
   // The reset-era systems are staged independently. These are version

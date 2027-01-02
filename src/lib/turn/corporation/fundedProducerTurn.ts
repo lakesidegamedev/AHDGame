@@ -522,11 +522,14 @@ async function prepareRunFundedProducerTurn(
     const s = walletScopes[i];
     scopeById.set(producerWalletId(worldEpoch, s), s);
   }
+  const walletsStarted = performance.now();
   const [walletsReady, localWallets] = await Promise.allSettled([
     createProducerWallets(
       db,
       worldEpoch,
       localWalletsReady ? [...buyerScopes, ...tariffScopes] : walletScopes
+    ).finally(() =>
+      recordPhaseSubstep("fundedProducer.createProducerWallets", performance.now() - walletsStarted)
     ),
     localWalletsReady,
   ]);
@@ -718,6 +721,7 @@ async function prepareRunFundedProducerTurn(
       : undefined,
   });
   // The opening snapshot must be durable before any household credit.
+  const fundingBatchStarted = performance.now();
   const [[priorHouseholdMove, floatPayout], funding] = await Promise.all([
     householdFundingReads,
     apply.withLedgerBatch((apply) =>
@@ -747,7 +751,9 @@ async function prepareRunFundedProducerTurn(
           : undefined,
       ])
     ),
-  ]);
+  ]).finally(() =>
+    recordPhaseSubstep("fundedProducer.fundingBatch", performance.now() - fundingBatchStarted)
+  );
   for (const result of funding) if (result.status === "rejected") throw result.reason;
   if (priorHouseholdMove.status === "rejected") throw priorHouseholdMove.reason;
 
@@ -765,58 +771,80 @@ async function prepareRunFundedProducerTurn(
       await apply(spendingPower);
     }
   };
-  // A retry correction may touch wallets absent from this attempt's plan.
-  if (parallelTransfers && !priorHouseholdMove.value) {
-    await waitForWrites([apply(transfers), creditIncome()]);
-  } else {
-    await apply(transfers);
-    if (floatPayout.status === "rejected") throw floatPayout.reason;
-    if (floatPayout.value?.resumed.length) await apply(floatPayout.value.resumed);
-    const freshFloat = floatPayout.value?.fresh ?? [];
-    const distinctPools = new Set(
-      freshFloat.map(({ legs }) => legs[0]?.collection + ":" + String(legs[0]?.filter?._id))
-    );
-    if (
-      combineFreshIncome &&
-      freshFloat.length &&
-      distinctPools.size === freshFloat.length &&
-      !priorHouseholdMove.value
-    ) {
-      await apply([...freshFloat, ...growthIncome, ...spendingPower]);
+  const householdTransfersStarted = performance.now();
+  try {
+    // A retry correction may touch wallets absent from this attempt's plan.
+    if (parallelTransfers && !priorHouseholdMove.value) {
+      await waitForWrites([apply(transfers), creditIncome()]);
     } else {
-      if (freshFloat.length) await apply(freshFloat, { floatPayoutBatchWorldEpoch: worldEpoch });
-      await creditIncome();
+      await apply(transfers);
+      if (floatPayout.status === "rejected") throw floatPayout.reason;
+      if (floatPayout.value?.resumed.length) await apply(floatPayout.value.resumed);
+      const freshFloat = floatPayout.value?.fresh ?? [];
+      const distinctPools = new Set(
+        freshFloat.map(({ legs }) => legs[0]?.collection + ":" + String(legs[0]?.filter?._id))
+      );
+      if (
+        combineFreshIncome &&
+        freshFloat.length &&
+        distinctPools.size === freshFloat.length &&
+        !priorHouseholdMove.value
+      ) {
+        await apply([...freshFloat, ...growthIncome, ...spendingPower]);
+      } else {
+        if (freshFloat.length) await apply(freshFloat, { floatPayoutBatchWorldEpoch: worldEpoch });
+        await creditIncome();
+      }
     }
+  } finally {
+    recordPhaseSubstep(
+      "fundedProducer.householdTransfers",
+      performance.now() - householdTransfersStarted
+    );
   }
 
   // Conserved M4 spending-power transfers from `centralBanks.externalBroadMoney`
   // into household wallets (delta M2 = 0); reconcile household orders & bank
   // transfers strictly against confirmed journaled legs before settlement.
   if (rampActive) {
-    const settledConserved = await settleConservedSpendingPowerMoves(db, {
-      worldEpoch,
-      turn,
-      transfers: demand.conservedSpendingPowerTransfers ?? [],
-      countryCurrency,
-      rateOf,
-      centralBankCashLocalById,
-      apply,
-    });
-    demand.reconcileConservedSpendingPower?.(settledConserved);
+    const conservedStarted = performance.now();
+    try {
+      const settledConserved = await settleConservedSpendingPowerMoves(db, {
+        worldEpoch,
+        turn,
+        transfers: demand.conservedSpendingPowerTransfers ?? [],
+        countryCurrency,
+        rateOf,
+        centralBankCashLocalById,
+        apply,
+      });
+      demand.reconcileConservedSpendingPower?.(settledConserved);
+    } finally {
+      recordPhaseSubstep(
+        "fundedProducer.conservedSpendingPower",
+        performance.now() - conservedStarted
+      );
+    }
   }
 
   // Enacted legislative stimulus checks: paid from Treasury cash first, with
   // shortfall sovereign bonds, directly into state household wallets.
-  const settledStimulus = await settleStimulusChecksForFundedProducerTurn(db, {
-    turn,
-    householdWallets: demand.householdWallets ?? new Map(),
-    states: demand.states ?? [],
-    plantShareByCountry: demand.effectivePublicPlantShareByCountry ?? new Map(),
-    countryCurrency,
-    rateOf,
-  });
-  const stimulusApplied =
-    settledStimulus.size > 0 && (demand.applyStimulusWalletCredits?.(settledStimulus) ?? false);
+  const stimulusStarted = performance.now();
+  let stimulusApplied = false;
+  try {
+    const settledStimulus = await settleStimulusChecksForFundedProducerTurn(db, {
+      turn,
+      householdWallets: demand.householdWallets ?? new Map(),
+      states: demand.states ?? [],
+      plantShareByCountry: demand.effectivePublicPlantShareByCountry ?? new Map(),
+      countryCurrency,
+      rateOf,
+    });
+    stimulusApplied =
+      settledStimulus.size > 0 && (demand.applyStimulusWalletCredits?.(settledStimulus) ?? false);
+  } finally {
+    recordPhaseSubstep("fundedProducer.stimulusChecks", performance.now() - stimulusStarted);
+  }
 
   const {
     householdSpendingPowerStartTurnToStamp: spendingPowerStart,
@@ -1120,7 +1148,14 @@ async function prepareRunFundedProducerTurn(
         recordPhaseSubstep("fundedProducer.settleBankDeposits", performance.now() - started);
       }
     })(),
-    advances!,
+    (async () => {
+      const started = performance.now();
+      try {
+        return await advances!;
+      } finally {
+        recordPhaseSubstep("fundedProducer.advanceFundedStateRuns", performance.now() - started);
+      }
+    })(),
     configStamps,
   ]);
   if (bankDeposits.status === "rejected") throw bankDeposits.reason;

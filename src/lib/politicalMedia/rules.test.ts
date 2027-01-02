@@ -188,4 +188,24 @@ describe("allocatePoliticalAdOrders", () => {
     expect(result.deliveredUnits).toBe(0);
     expect(result.unfilledAnchor).toBe(462_000);
   });
+
+  it("sends unfilled spend to the fallback fund when the effect already landed", () => {
+    const fallback = new Set(["US"]);
+    const [instant] = allocatePoliticalAdOrders(
+      [order({ noRefund: true })],
+      [seller({ unsoldUnits: 3 })],
+      new Set(),
+      new Set(),
+      fallback
+    );
+    expect(instant).toMatchObject({ deliveredAnchor: 100, fallbackAnchor: 70, unfilledAnchor: 0 });
+    const [waiting] = allocatePoliticalAdOrders(
+      [order()],
+      [seller({ unsoldUnits: 3 })],
+      new Set(),
+      new Set(),
+      fallback
+    );
+    expect(waiting).toMatchObject({ fallbackAnchor: 0, unfilledAnchor: 70 });
+  });
 });

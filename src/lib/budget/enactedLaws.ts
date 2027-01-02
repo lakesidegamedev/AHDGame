@@ -6,6 +6,9 @@ import type { CountryId } from "@/lib/constants/countries";
 import { resolvePolicyOptionJurisdiction } from "@/lib/legislature/jurisdiction";
 import { withAuthoredOptionJurisdiction } from "@/lib/governmentFinance/lawAdministrationCatalog";
 import { enactedLawsCollection } from "@/lib/db/repositories/enactedLaws";
+import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
+import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
+import { policyFieldsFromOption } from "@/lib/governorOffice/orders/revertPolicy";
 
 const COUNTRY_SCOPE_TO_ID: Record<string, CountryId> = {
   us: "US",
@@ -13,6 +16,95 @@ const COUNTRY_SCOPE_TO_ID: Record<string, CountryId> = {
   jp: "JP",
   de: "DE",
 };
+
+/**
+ * Strikes down laws still in force and brings back the one each replaced, in both
+ * the budget and the policy record, so neither side keeps a law the other lost.
+ * A policy a later bill or order already changed is left alone.
+ */
+export async function vacateEnactedLaws(
+  db: Db,
+  laws: readonly EnactedLaw[],
+  currentTurn: number,
+  now: Date
+): Promise<void> {
+  if (laws.length === 0) return;
+  const typeIds = [...new Set(laws.map((law) => law.legislationTypeId))];
+  const [replaced, types] = await Promise.all([
+    enactedLawsCollection(db)
+      .find(
+        {
+          legislationTypeId: { $in: typeIds },
+          countryId: { $in: [...new Set(laws.map((law) => law.countryId))] },
+          repealedAt: { $exists: true },
+        },
+        {
+          projection: {
+            billId: 1,
+            countryId: 1,
+            scope: 1,
+            stateId: 1,
+            legislationTypeId: 1,
+            policyOptionIndex: 1,
+          },
+        }
+      )
+      .sort({ repealedAt: -1 })
+      .toArray(),
+    legislationTypesCollection(db)
+      .find({ _id: { $in: typeIds } }, { projection: { policyOptions: 1 } })
+      .toArray(),
+  ]);
+  const optionsByType = new Map(types.map((type) => [String(type._id), type.policyOptions]));
+  const restored = laws.flatMap((law) => {
+    const previous = replaced.find(
+      (row) =>
+        row.countryId === law.countryId &&
+        row.scope === law.scope &&
+        String(row.legislationTypeId) === String(law.legislationTypeId) &&
+        (!law.stateId || row.stateId === law.stateId)
+    );
+    return previous ? [{ law, previous }] : [];
+  });
+
+  await enactedLawsCollection(db).updateMany(
+    { _id: { $in: laws.map((law) => law._id) } },
+    { $set: { repealedAt: now } }
+  );
+  if (restored.length === 0) return;
+  await enactedLawsCollection(db).updateMany(
+    { _id: { $in: restored.map(({ previous }) => previous._id) } },
+    { $unset: { repealedAt: "" } }
+  );
+  const policyOps = restored.flatMap(({ law, previous }) => {
+    const index = previous.policyOptionIndex;
+    if (index === undefined) return [];
+    const option = optionsByType.get(String(law.legislationTypeId))?.[index];
+    if (!option) return [];
+    return [
+      {
+        updateOne: {
+          filter: {
+            legislationTypeId: law.legislationTypeId,
+            countryId: law.countryId,
+            "enactedBy.kind": "bill" as const,
+            "enactedBy.id": law.billId,
+          },
+          update: {
+            $set: {
+              ...policyFieldsFromOption(option, index),
+              enactedTurn: currentTurn,
+              enactedByBillId: previous.billId,
+              enactedBy: { kind: "bill" as const, id: previous.billId },
+            },
+          },
+        },
+      },
+    ];
+  });
+  if (policyOps.length > 0)
+    await statePoliciesCollection(db).bulkWrite(policyOps, { ordered: false });
+}
 
 export async function recordEnactedLaw(
   db: Db,

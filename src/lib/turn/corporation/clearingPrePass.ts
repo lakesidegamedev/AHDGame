@@ -80,6 +80,7 @@ import {
   type PoliticalMediaFallbackTreasuryTerms,
 } from "@/lib/politicalMedia/market";
 import type { PoliticalMediaOrderForClearing } from "@/lib/politicalMedia/journal";
+import { isInstantAdSource } from "@/lib/politicalMedia/settlementMoves";
 import {
   inputBasketCostIndex,
   supportsCostPlusPricing,
@@ -1085,6 +1086,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
               // A presidential campaign's media budget buys national airtime;
               // player targeted ads stay regional.
               countryWide: order.identity.source === "campaign_maintenance",
+              noRefund: isInstantAdSource(order.identity.source),
             })),
           fallbackTreasuryByCountry,
           persistedPlans: politicalMediaOrders

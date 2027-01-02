@@ -48,6 +48,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { pensionSchemesCollection } from "@/lib/db/repositories/pensionSchemes";
 import { unionsCollection } from "@/lib/db/repositories/unions";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { unionOrganizersCollection } from "@/lib/db/repositories/unionOrganizers";
@@ -391,13 +392,18 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
         )
         .toArray(),
       loadCollectiveAgreementEffects(db, currentTurn),
+      pensionSchemesCollection(db)
+        .find(
+          { unionId: { $in: stillOwnedIds }, lastBenefitCutFraction: { $gt: 0 } },
+          { projection: { _id: 0, unionId: 1, lastBenefitCutFraction: 1 } }
+        )
+        .toArray(),
     ] as const;
-    const [representedSectors, organizers, collectiveAgreementEffects] = await Promise.all(
-      duesReads
-    ).catch(async (error: unknown) => {
-      await Promise.allSettled(duesReads);
-      throw error;
-    });
+    const [representedSectors, organizers, collectiveAgreementEffects, cutSchemes] =
+      await Promise.all(duesReads).catch(async (error: unknown) => {
+        await Promise.allSettled(duesReads);
+        throw error;
+      });
     const sectorsByUnionId = new Map<string, CorporateSector[]>();
     for (const sector of representedSectors) {
       const key = sector.representingUnionId!.toString();
@@ -406,6 +412,9 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
       else sectorsByUnionId.set(key, [sector]);
     }
 
+    const pensionCutByUnionId = new Map(
+      cutSchemes.map((scheme) => [scheme.unionId.toString(), scheme.lastBenefitCutFraction ?? 0])
+    );
     const organizersByUnionId = new Map<string, UnionOrganizer[]>();
     for (const organizer of organizers) {
       const key = organizer.unionId.toString();
@@ -497,6 +506,7 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
         ),
         servicesLapsed: false,
         politicalContributionPct: contributionPct,
+        pensionCutFraction: pensionCutByUnionId.get(u._id.toString()),
       });
       const trendedApproval = trendApproval(unionApproval(u), target);
       const moraleDrift = computePackageMoraleApprovalDrift(

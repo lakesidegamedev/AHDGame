@@ -33,7 +33,7 @@ describe("shared policy pressure", () => {
   });
   it("shows defunding as a loss and tapers the combined Cabinet and law driver", () => {
     expect(metricPolicyPressure({ ...input, settlements: new Map() })["16"].combined).toBeCloseTo(
-      -1.078,
+      -1.222,
       3
     );
     expect(
@@ -42,7 +42,7 @@ describe("shared policy pressure", () => {
         opening: [],
         temporary: [{ target: "M16", favorableNormalizedPoints: 0.5 }],
       })["16"]
-    ).toMatchObject({ netLaw: 1.31, cabinet: 0.5, combined: expect.closeTo(1.204, 3) });
+    ).toMatchObject({ netLaw: 1.31, cabinet: 0.5, combined: expect.closeTo(1.419, 3) });
   });
   it("lets one more law move a metric however many already push it the same way", () => {
     expect(effectivePolicyPressure(0.7)).toBe(0.7);

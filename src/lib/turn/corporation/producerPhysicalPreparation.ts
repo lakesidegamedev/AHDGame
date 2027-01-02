@@ -34,6 +34,7 @@ import {
   type CommodityType,
 } from "@/lib/constants/commodities";
 import {
+  buildBudgetCurrencyByCountry,
   cachedCommodityEntries,
   producerCommodity,
   producerRecipeCommodities,
@@ -517,12 +518,14 @@ type StatePrepMeta = {
 /** Recipe and quote caches use one turn's rules and market inputs. */
 export function createProducerPhysicalScratch(
   policyByCountry?: ProducerPhysicalEnv["lookups"]["automationPolicyByCountry"],
-  payrollRates?: ReturnType<typeof createSectorPayrollRates>
+  payrollRates?: ReturnType<typeof createSectorPayrollRates>,
+  budgetCurrencyByCountry?: ReadonlyMap<string, CurrencyCode>
 ) {
   return {
     strategyRatesCache: new Map<string, Map<string, ReturnType<typeof prepareStrategyRecipe>>>(),
     stateMarkets: new Map<string, Map<string, LocationMarket>>(),
     payrollRates,
+    budgetCurrencyByCountry,
     rateEntriesCache: new WeakMap<object, [string, number][]>(),
     walletRecipients: new Map<
       string,
@@ -578,11 +581,10 @@ export function prepareProducerPhysicalSector(input: {
     env.producerOpeningTurn ??
     currentTurn - 1;
   const countryId = sector.countryId ?? corp.countryId;
-  const budgetCurrencyByCountry = new Map<string, CurrencyCode>();
-  for (const b of lookups.federalBudgets ?? []) {
-    if (b.countryId && b.currencyCode) {
-      budgetCurrencyByCountry.set(String(b.countryId), b.currencyCode as CurrencyCode);
-    }
+  const budgetCurrencyByCountry =
+    scratch?.budgetCurrencyByCountry ?? buildBudgetCurrencyByCountry(lookups.federalBudgets);
+  if (scratch && !scratch.budgetCurrencyByCountry) {
+    scratch.budgetCurrencyByCountry = budgetCurrencyByCountry;
   }
   const currency = resolveSectorHostCurrencyCode(sector, corp, {
     preset: lookups.preset,
@@ -1373,9 +1375,7 @@ export function prepareProducerPhysicalSector(input: {
     !stateOwned && runningFraction > 0 ? stateMeta.smallMarketDiscount : 0;
   // Apply monopoly scale savings (natural monopolies) or X-inefficiency bloat
   // (uncontested monopolies with low R&D) to live running costs.
-  const rawMarketSharePct = !stateOwned
-    ? lookups.marketShareBySectorId?.get(sector._id.toString())
-    : undefined;
+  const rawMarketSharePct = !stateOwned ? lookups.marketShareBySectorId?.get(sectorId) : undefined;
   const primaryOutputCommodity = plan.outputs[0]?.commodity;
   const monopolyCostMultiplier =
     typeof rawMarketSharePct === "number" &&

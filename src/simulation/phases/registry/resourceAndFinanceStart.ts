@@ -90,13 +90,32 @@ async function waitForResourceWork<const T extends readonly unknown[]>(work: T) 
   }
 }
 
+export interface ResourceAndFinanceHooks {
+  onCorporationTurnDone?: (
+    context: TurnExecutionContext,
+    runtime: TurnPhaseRuntime,
+    departmentReady: Promise<void>
+  ) => void;
+  onBondReady?: (
+    context: TurnExecutionContext,
+    runtime: TurnPhaseRuntime,
+    contractReady: Promise<void>
+  ) => void;
+  onValuationReady?: (
+    context: TurnExecutionContext,
+    runtime: TurnPhaseRuntime,
+    lineOfCreditTask: Promise<unknown>
+  ) => Promise<void>;
+}
+
 export function getResourceAndFinanceStartPhases(
   startPartySetup?: TurnPhaseAdapter["execute"],
   startPoliticalChain?: (
     context: TurnExecutionContext,
     runtime: TurnPhaseRuntime,
     budgetSettled: boolean
-  ) => Promise<void>
+  ) => Promise<void>,
+  hooks?: ResourceAndFinanceHooks
 ): TurnPhaseAdapter[] {
   return [
     {
@@ -249,6 +268,11 @@ export function getResourceAndFinanceStartPhases(
             runNppCorporateAttacksPhase(gameNow, newTurn)
           );
         }
+        const departmentSettled = Promise.withResolvers<void>();
+        void departmentSettled.promise.catch(() => undefined);
+        if (!corpActionsPaused) {
+          hooks?.onCorporationTurnDone?.(context, runtime, departmentSettled.promise);
+        }
 
         // Union dues v1: union treasury accrual (dues income minus service
         // cost, services lapsing rather than overdrawing) + approval trend
@@ -291,12 +315,17 @@ export function getResourceAndFinanceStartPhases(
           decolonization
         );
         void unionAndDecolonization.catch(() => undefined);
-        const startFinance = () =>
-          waitForResourceWork([
+        const startFinance = () => {
+          const departmentDone = runtime.runPhase("departmentProgramSettlement", () =>
+            processDepartmentProgramSettlement(context.db, newTurn, context.gameState)
+          );
+          void departmentDone.then(
+            () => departmentSettled.resolve(),
+            (err) => departmentSettled.reject(err)
+          );
+          return waitForResourceWork([
             runtime.runPhase("treasuryTurn", () => processTreasuryTurn(newTurn)),
-            runtime.runPhase("departmentProgramSettlement", () =>
-              processDepartmentProgramSettlement(context.db, newTurn, context.gameState)
-            ),
+            departmentDone,
             runtime.runPhase("savingsInterestTurn", () =>
               processSavingsInterestTurn(context.db, newTurn, context.rerunSafe)
             ),
@@ -304,6 +333,7 @@ export function getResourceAndFinanceStartPhases(
               processNpcBankPolicyTurn(context.db, newTurn)
             ),
           ] as const);
+        };
 
         // Caucus tax shares NPP funds with the funding pass. Treasury cash can
         // settle alongside both once corporation remittances have landed.
@@ -350,6 +380,7 @@ export function getResourceAndFinanceStartPhases(
           savingsInterestResult,
           npcBankPolicyResult,
         ] = await finance.catch(async (error: unknown) => {
+          departmentSettled.reject(error);
           const settled = await Promise.allSettled([
             caucusTaxPromise,
             unionAndDecolonization,
@@ -473,6 +504,8 @@ export function getResourceAndFinanceStartPhases(
           void task.catch(() => undefined);
           return task;
         };
+        const contractSettled = Promise.withResolvers<void>();
+        void contractSettled.promise.catch(() => undefined);
         try {
           track(macroSphereTask);
           track(prospectingTask);
@@ -612,6 +645,7 @@ export function getResourceAndFinanceStartPhases(
           const nppFundResult = await partySetupStart;
           if (nppFundResult) phaseResults.nppFundGeneration = nppFundResult;
           void startPoliticalChain?.(context, runtime, true);
+          hooks?.onBondReady?.(context, runtime, contractSettled.promise);
 
           // Creditor servicing takes priority over private facility compensation.
           if (bondTurnResult !== null) {
@@ -670,6 +704,10 @@ export function getResourceAndFinanceStartPhases(
               "featureDisabled",
               "Skipped because extraction-contract issuance is disabled."
             );
+          }
+          contractSettled.resolve();
+          if (hooks?.onValuationReady) {
+            track(hooks.onValuationReady(context, runtime, lineOfCreditTask));
           }
 
           await runtime.runPhase("governmentContractExpiry", () =>
@@ -744,7 +782,11 @@ export function getResourceAndFinanceStartPhases(
               skippedSponsors: macroSphereResult.sphereSponsorResult.skippedSponsors,
             };
           }
+        } catch (error) {
+          contractSettled.reject(error);
+          throw error;
         } finally {
+          contractSettled.resolve();
           await Promise.allSettled(scheduled);
         }
       },
@@ -753,13 +795,18 @@ export function getResourceAndFinanceStartPhases(
 }
 
 /** Financial tail starts after all character balance settlement in the resource adapter. */
-export function getFinancialTailPhases(): TurnPhaseAdapter[] {
+export function getFinancialTailPhases(
+  startRecompute?: (context: TurnExecutionContext, runtime: TurnPhaseRuntime) => Promise<void>,
+  getLineOfCreditTask?: (context: TurnExecutionContext) => Promise<unknown> | undefined
+): TurnPhaseAdapter[] {
   return [
     {
       key: "financialTail",
       async execute(context, runtime) {
         const { db, newTurn, phaseResults } = context;
-        await runtime.runPhase("recomputeSharePrices", () => recomputeTurnSharePrices(newTurn));
+        await (startRecompute
+          ? startRecompute(context, runtime)
+          : runtime.runPhase("recomputeSharePrices", () => recomputeTurnSharePrices(newTurn)));
 
         // Resolve pending board elections and agenda items at turn end.
         const boardTurnResult = await runtime.runPhase("boardTurnResolution", () =>
@@ -771,6 +818,9 @@ export function getFinancialTailPhases(): TurnPhaseAdapter[] {
             agendaResolved: boardTurnResult.agendaResolved,
           };
         }
+
+        // LOC withdrawals touch private bank deposits/reserves read by solvency and supervision.
+        await getLineOfCreditTask?.(context);
 
         // Private-bank solvency/flight/contagion - AFTER recomputeSharePrices so
         // prop-book marking (phase 7) can land against fresh prices with this

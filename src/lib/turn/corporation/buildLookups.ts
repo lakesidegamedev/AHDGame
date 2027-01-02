@@ -117,7 +117,7 @@ import { resolveLookupsSupplyBudgets } from "./buildLookupsSupply";
 import { computeCorpSprawlWeightById } from "@/lib/corporations/rules/corporationEconomy";
 import { sumStateWelfareSpending } from "@/lib/market/producerMarket/welfareTransferRules";
 import { sumStateTransportSpending } from "@/lib/market/producerMarket/rules/mobilityDemand";
-import { substepMarkerWithCpu } from "@/lib/observability/phaseSubsteps";
+import { recordPhaseSubstep, substepMarkerWithCpu } from "@/lib/observability/phaseSubsteps";
 import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
 import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
 import { withAuthoredEraRates } from "@/lib/currency/corporationCapital";
@@ -283,6 +283,7 @@ export async function buildCorporationLookups(
     const byCorpId = new Map<string, number>();
     if (cfg?.treasuryCashLedgerEnabled !== true) return byCorpId;
     const couponTurn = (options?.productionTurn ?? turn) - 1;
+    const couponReadStarted = performance.now();
     const rows = await corporationHistoryCollection<{
       corporationId: ObjectId;
       currencyCode?: string;
@@ -300,7 +301,13 @@ export async function buildCorporationLookups(
           },
         }
       )
-      .toArray();
+      .toArray()
+      .finally(() =>
+        recordPhaseSubstep(
+          "buildLookups.inputs.settledBondCouponIncomeAnchorByCorpIdRead",
+          performance.now() - couponReadStarted
+        )
+      );
     for (const row of rows) {
       const settled = row.settledBondCouponIncome;
       const rate = row.currencyCode ? row.fxRateAtWrite : 1;
@@ -368,8 +375,9 @@ export async function buildCorporationLookups(
       exchangeRatesRead: options?.exchangeRatesRead,
     }),
     overheadConfigRead,
-    embargoTurnRead.then((embargoTurn) =>
-      sourcingNetworkLoadCollection<SourcingNetworkDoc>(db)
+    embargoTurnRead.then((embargoTurn) => {
+      const started = performance.now();
+      return sourcingNetworkLoadCollection<SourcingNetworkDoc>(db)
         .find(
           { turn: { $lte: embargoTurn } },
           {
@@ -391,7 +399,10 @@ export async function buildCorporationLookups(
         .sort({ turn: -1 })
         .limit(1)
         .toArray()
-    ),
+        .finally(() =>
+          recordPhaseSubstep("buildLookups.inputs.sourcingNetworkLoad", performance.now() - started)
+        );
+    }),
     earlyAutomationPoliciesRead ?? Promise.resolve(undefined),
     earlyBlockadeClosureRead ?? Promise.resolve(undefined),
     embargoTurnRead.then((turn) =>
@@ -1213,6 +1224,7 @@ export async function buildCorporationLookups(
     portfolioAnchorValueByCorpId,
     bondAndImfPortfolioAnchorByCorpId,
     crossCorpStockHoldingsByHolderCorpId,
+    researchClimate,
     politicalBaseModifiersByState,
     politicalBoardByState,
     extractionCapacityUtilBySector,
@@ -1301,6 +1313,7 @@ export async function buildCorporationLookups(
     macroDeficitByCountry,
     sovereignDefaultMarginByCorpId,
     stateMetricsByState,
+    researchClimateByCountry: researchClimate,
     politicalBaseModifiersByState,
     politicalBoardByState,
     unemploymentByState,
@@ -1451,6 +1464,15 @@ export async function buildCorporationLookups(
       enumerable: false,
       configurable: true,
     },
+    ...(mechLevelsByCountry.size > 0
+      ? {
+          mechanicalLawLevelsByCountry: {
+            value: mechLevelsByCountry,
+            enumerable: false,
+            configurable: true,
+          },
+        }
+      : {}),
   });
   cachedStatesByLookups.set(lookups, states);
   opening.mark("buildLookups.finish");

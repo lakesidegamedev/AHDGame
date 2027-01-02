@@ -156,6 +156,24 @@
         "indexedSummary": "Prix de marché {percent}"
       }
     },
+    "subsidiaryAutoFund": {
+      "title": "Financement automatique",
+      "intro": "Verse automatiquement de l'argent à cette filiale une fois par tour, directement depuis la trésorerie de la maison mère.",
+      "enable": "Activer le financement automatique",
+      "modeLabel": "Montant",
+      "fixedMode": "Montant fixe par tour",
+      "profitShareMode": "Part du bénéfice de la maison mère",
+      "fixedAmountLabel": "Montant par tour (monnaie de la maison mère)",
+      "profitShareLabel": "Part du bénéfice (%)",
+      "profitHint": "Fondée sur le bénéfice net de la maison mère pour le tour.",
+      "keepOutOfDebtLabel": "Éviter l'endettement",
+      "keepOutOfDebtHint": "Complète aussi la caisse de la filiale lorsqu'un tour se termine en négatif.",
+      "save": "Enregistrer la règle",
+      "saving": "Enregistrement...",
+      "saveFailed": "Échec de l'enregistrement. Réessayez.",
+      "lastApplied": "Dernier versement automatique : tour {turn}",
+      "neverApplied": "Aucun versement automatique pour l'instant. La règle s'appliquera pour la première fois à la fin du prochain tour."
+    },
     "sectorInvestment": {
       "expandLabour": {
         "title": "Emplois et travailleurs",
@@ -1798,6 +1816,7 @@
       "summaryGovernance": "Gouvernance",
       "summaryEffShort": "Eff. {score}/100",
       "summaryReputation": "Réputation {score}/100",
+      "summaryScandals": "{count, plural, one {# scandale récent} other {# scandales récents}}",
       "summaryAudit": "Audit",
       "summaryFindingsNone": "Aucun constat",
       "summaryFindings": "{count, plural, one {# constat} other {# constats}}",

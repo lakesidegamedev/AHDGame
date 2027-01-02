@@ -151,6 +151,8 @@ export interface CorporationLookups {
     string,
     { corporateLocal: number; sovereignLocal: number }
   >;
+  /** How far research money goes, by home country (rules/researchClimate). */
+  researchClimateByCountry?: Map<string, number>;
   /**
    * SP4 §4a: per-region political margin overlays for LAW_COUNTRY_IDS regions
    * (marginAdapter.buildPoliticalBaseModifiers over each politicalMetrics doc).
@@ -296,6 +298,11 @@ export interface CorporationLookups {
   /** The funded market charges import tariffs itself (producerTariffStage >= 1). */
   fundedTariffs?: boolean;
   revenueEffects?: { enabled: boolean; monopolyCharge: boolean; dominanceCost: boolean };
+  /** Enacted mechanical law levels by country, pre-loaded once per turn. */
+  mechanicalLawLevelsByCountry?: ReadonlyMap<
+    CountryId,
+    import("@/lib/mechanicalLaws/levels").MechanicalLawLevels
+  >;
   /** Strength of the monopoly charge under each country's competition law. Absent means 1. */
   monopolyChargeScaleByCountry?: ReadonlyMap<string, number>;
   dominanceRunningCost?: {
@@ -766,6 +773,8 @@ export interface SectorCalculationsResult {
   foreignIncomeByOperatingState: Map<string, number>;
   /** O1c: paid growth cost (₳, per turn) summed per operating state. */
   growthInvestmentByOperatingState: Map<string, number>;
+  /** Monopoly charge taken and paid to rivals this turn, by the country of the site. */
+  monopolyChargeByCountry: import("@/lib/corporations/rules/monopolyChargeReceipts").MonopolyChargeTotals;
   totalRevenueGenerated: number;
   totalIncomeGenerated: number;
   sectorsProcessed: number;

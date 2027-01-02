@@ -50,6 +50,7 @@ describe("GET region population route", () => {
         sexRatio: { value: 49 },
         dependencyRatio: { value: 0.6 },
         realizedMigrationRate: { value: 0.3 },
+        jobsLedMigration: { value: 1234 },
       },
     });
     db.collectionMocks.gameState!.findOne.mockResolvedValue({
@@ -63,6 +64,7 @@ describe("GET region population route", () => {
     expect(body.ages.male).toHaveLength(101);
     expect(body.population).toBe(13000000);
     expect(body.populationMetrics.medianAge).toBe(39);
+    expect(body.populationMetrics.jobsLedMigration).toBe(1234);
     expect(body.houseDistricts).toBe(17);
     expect(body.censusSeatChange).toEqual({ year: 2020, from: 18, to: 17, delta: -1 });
   });

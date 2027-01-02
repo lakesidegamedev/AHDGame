@@ -48,7 +48,8 @@ async function waitForPoliticalWork<const T extends readonly unknown[]>(work: T)
 }
 
 export function getBillsCampaignsAndActivityPhases(
-  getBudgetReady?: (context: TurnExecutionContext) => Promise<void> | undefined
+  getBudgetReady?: (context: TurnExecutionContext) => Promise<void> | undefined,
+  onCampaignReady?: (context: TurnExecutionContext, error?: unknown) => void
 ): TurnPhaseAdapter[] {
   return [
     {
@@ -56,6 +57,12 @@ export function getBillsCampaignsAndActivityPhases(
       async execute(context, runtime) {
         const { realNow, phaseResults, newTurn, db, config, gameState } = context;
         const budgetReady = getBudgetReady?.(context);
+        let campaignReadySignaled = false;
+        const signalCampaignReady = (error?: unknown) => {
+          if (campaignReadySignaled) return;
+          campaignReadySignaled = true;
+          onCampaignReady?.(context, error);
+        };
         const loadBillCountries = async () => new Set(await getFullSimulationCountryIds(db));
         const billLifecycleContext = { db, currentTurn: newTurn, preset: gameState.preset };
         const phaseResultsRecord = phaseResults as Record<string, unknown>;
@@ -266,6 +273,7 @@ export function getBillsCampaignsAndActivityPhases(
             runtime.runPhase("activityLogging", () => processActivityLogging(db, newTurn, config)),
           ] as const;
           const [, , activityLoggingResult] = await waitForPoliticalWork(lanes);
+          signalCampaignReady();
           if (!budgetReady) await governorOrders;
           const sweepWorldModifiers = () =>
             runNppPhaseWithHourlyFallback(context, runtime, "worldEventsMaintenance", () =>
@@ -339,7 +347,11 @@ export function getBillsCampaignsAndActivityPhases(
               summariesInserted: activityLoggingResult.summariesInserted,
             };
           }
+        } catch (error) {
+          signalCampaignReady(error);
+          throw error;
         } finally {
+          signalCampaignReady();
           await Promise.allSettled(pending);
         }
       },

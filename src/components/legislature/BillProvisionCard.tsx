@@ -3,6 +3,9 @@ import { PolicyEffectIndicators } from "@/components/legislation/PolicyEffectInd
 import { CurrentToProposed } from "@/components/legislature/dispatch/primitives";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { formatLocalAmount } from "@/lib/utils/formattersCore";
+import { POLICY_PRESSURE_SCORE_POINTS } from "@/lib/resetMetrics/rules/policyDrift";
+import { ladderBounds } from "@/lib/legislature/policyLadder";
+import { formatConditionPointsDelta } from "@/components/legislation/guidedLegislationFormat";
 import { NationalizationProvisionDetailCard } from "@/app/congress/bills/[id]/components/NationalizationProvisionDetailCard";
 import type { BillProvisionView } from "@/lib/legislature/dto/provisionView";
 
@@ -57,6 +60,9 @@ export function BillProvisionCard({
             {view.metricEffects.map((effect) => {
               const favorable = effect.favorableNormalizedDelta > 0;
               const unfavorable = effect.favorableNormalizedDelta < 0;
+              const pts = formatConditionPointsDelta(
+                effect.favorableNormalizedDelta * POLICY_PRESSURE_SCORE_POINTS
+              );
               return (
                 <span
                   key={effect.metric}
@@ -79,10 +85,21 @@ export function BillProvisionCard({
                   >
                     {favorable ? "Favorable" : unfavorable ? "Unfavorable" : "No change"}
                   </span>
+                  {pts && <span className="tabular-nums text-muted">({pts})</span>}
                 </span>
               );
             })}
           </div>
+          <p className="text-body-sm text-muted">
+            Full-implementation estimate (closes 4% of the gap per turn; diminishing returns apply
+            on crowded measures).
+          </p>
+        </div>
+      )}
+      {view.leverNote && (
+        <div className="rounded-md bg-background/60 px-2.5 py-1.5 text-body-sm text-muted">
+          <span className="font-medium text-foreground/80">Direct effect: </span>
+          {view.leverNote}
         </div>
       )}
       {/* A provision with no modelled metric effect shows nothing here rather
@@ -143,7 +160,12 @@ export function BillProvisionCard({
           effectDirection={view.effectDirection ?? 0}
           bucketApprovals={view.bucketApprovals}
           policyDomain={view.policyDomain}
-          currentPolicyIndex={view.currentPolicyIndex ?? 3}
+          currentPolicyIndex={
+            view.currentPolicyIndex ??
+            (view.policyOptionScores?.length
+              ? ladderBounds(view.policyOptionScores.length).centerIndex
+              : undefined)
+          }
           proposedPolicyIndex={view.proposedPolicyIndex}
           policyOptionScores={view.policyOptionScores}
           billCountry={billCountry}

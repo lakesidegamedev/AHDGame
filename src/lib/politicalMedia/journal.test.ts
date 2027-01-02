@@ -15,6 +15,7 @@ import {
   settlePoliticalMediaOrder,
 } from "./journal";
 import { settlePoliticalAdMarket } from "./market";
+import { allocatePoliticalAdOrders } from "./rules";
 import { settlementMove } from "./settlementMoves";
 import type { SectorClearingInput, SectorClearingResult } from "@/lib/market/clearing";
 
@@ -272,6 +273,19 @@ describe("political media order journal", () => {
     expect(await loadPoliticalMediaOrdersForClearing(db, 13)).toHaveLength(0);
   });
 
+  it("credits escrow for a prepaid order without charging the payer again", async () => {
+    const { memory, db } = setup();
+    const result = await fundPoliticalMediaOrder(db, {
+      ...funding(),
+      payer: { ...funding().payer, currentActions: undefined, actionCost: undefined },
+      prepaid: true,
+    });
+    expect(result.status).toBe("applied");
+    expect(memory.collection("characters").docs[0]).toMatchObject({ cash: 250, actions: 4 });
+    const [order] = await loadPoliticalMediaOrdersForClearing(db, 12);
+    expect(order.identity.requestedAnchor).toBe(50);
+  });
+
   it("rejects a changed target identity without taking a second payer debit", async () => {
     const { memory, db } = setup();
 
@@ -397,6 +411,79 @@ describe("political media settlement plans saved as one turn batch", () => {
       ])
     ).rejects.toThrow("Political media order order-missing is not fully funded.");
     expect(JSON.stringify(journal.docs)).toBe(before);
+  });
+
+  it("accepts a funded instant ad whose unfilled spend goes to the fallback fund", async () => {
+    const { memory, db } = setup();
+    await fundOrders(db, memory, ["order-1"]);
+    const [allocation] = allocatePoliticalAdOrders(
+      [
+        {
+          orderId: "order-1",
+          countryId: "US",
+          stateId: "CA",
+          createdTurn: 12,
+          budgetAnchor: 50,
+          noRefund: true,
+        },
+      ],
+      [
+        {
+          sectorId: "media-sector",
+          corporationId: "corp",
+          countryId: "US",
+          stateId: "CA",
+          unsoldUnits: 3,
+          offeredUnits: 20,
+          unitPriceAnchor: 10,
+          sellerLocalPerAnchor: 1.5,
+        },
+      ],
+      new Set(["US:CA"]),
+      new Set(),
+      new Set(["US"])
+    );
+    expect(allocation).toMatchObject({
+      deliveredAnchor: 50,
+      fallbackAnchor: 20,
+      unfilledAnchor: 0,
+    });
+    const fallbackAnchor = allocation?.fallbackAnchor ?? 0;
+
+    const saved = await savePoliticalMediaSettlementPlans(db, [
+      {
+        orderId: "order-1",
+        plan: {
+          plannedTurn: 12,
+          deliveredAnchor: allocation?.deliveredAnchor ?? 0,
+          unfilledAnchor: allocation?.unfilledAnchor ?? 0,
+          deliveredUnits: allocation?.deliveredUnits ?? 0,
+          fallbackSpend: {
+            budgetId: "US",
+            countryId: "US",
+            currencyCode: "USD",
+            currencyCodePresent: true,
+            rawCurrencyCode: "USD",
+            localPerAnchor: 1,
+            amountAnchor: fallbackAnchor,
+            amountLocal: fallbackAnchor,
+            balancePath: "treasuryCashLocal",
+          },
+          sellers: (allocation?.sellers ?? []).map((seller) => ({
+            allocationId: seller.sectorId,
+            sectorId: seller.sectorId,
+            corporationId: seller.corporationId,
+            units: seller.units,
+            amountAnchor: seller.amountAnchor,
+            sellerLocalAmount: seller.sellerLocalAmount,
+            sellerCurrencyCode: "USD",
+            sellerLocalPerAnchor: seller.sellerLocalPerAnchor,
+          })),
+        },
+      },
+    ]);
+
+    expect(saved.get("order-1")).toMatchObject({ deliveredAnchor: 50, unfilledAnchor: 0 });
   });
 });
 

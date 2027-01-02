@@ -26,6 +26,7 @@ import type {
   BoardElectionCandidate,
   BoardMeetingMinute,
   BoardObserver,
+  CeoTenure,
   ListingParentApprovalRecord,
   ShareholderProposal,
   VotingStructureConsent,
@@ -161,15 +162,6 @@ export interface SoeMandate {
   priceControlled?: boolean;
   /** Worker floor (already enforced by shed-exclusion); adds unemployment relief. */
   employmentGuaranteed?: boolean;
-}
-
-export interface CeoTenure {
-  /** characterId, imperialCharacterId, or nppId of the CEO during this tenure */
-  holderId: ObjectId;
-  ceoType: "character" | "imperial" | "npp";
-  startTurn: number;
-  /** Absent while the holder is currently sitting; set when the tenure ends. */
-  endTurn?: number;
 }
 
 export type CorporateOfficerRole = "finance" | "operations";
@@ -824,6 +816,8 @@ export interface Corporation {
   managementOverheadPp?: number;
   /** Size-weighted site slots the sprawl penalty was charged on last turn. Written by the turn. */
   sprawlSlots?: number;
+  /** How far research money went last turn, from home-country science (researchClimate rules). */
+  researchClimateFactor?: number;
   /** Whether the CEO position is currently vacant (resigned or no CEO accepted yet) */
   ceoVacant?: boolean;
   /** Turn when the CEO position became vacant (for display in admin UI) */
@@ -1228,8 +1222,9 @@ export interface Corporation {
   boardDiversityScore?: number;
   /** Board independence score (0-100). */
   boardIndependenceScore?: number;
-  /** Number of board scandals. */
+  /** Scandals still remembered (one fades per clean year), and the turn that count last moved. */
   boardScandals?: number;
+  lastBoardScandalTurn?: number;
   /** Board evaluation score (0-100). */
   boardEvaluationScore?: number;
   /** Poison pill defense active. */
@@ -1347,6 +1342,7 @@ export interface Corporation {
    */
   parentDividendFloorPct?: number;
   parentDividendFloorSetByCorpId?: ObjectId;
+  parentAutoFund?: import("./corporationGovernance").ParentAutoFundConfig;
   /** Parent CEO consent for a late IPO while the parent is the only non-CEO holder. */
   listingParentApproval?: ListingParentApprovalRecord;
   /** Cooldown anchor for spin-offs initiated BY this corp (Phase 2). */
@@ -1496,3 +1492,4 @@ export interface Corporation {
 }
 
 export type { SectorBuildOrder, CorporateSector } from "./corporationSector";
+export type { CeoTenure } from "./corporationGovernance";

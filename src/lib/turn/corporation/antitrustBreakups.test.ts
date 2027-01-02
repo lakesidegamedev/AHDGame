@@ -17,8 +17,9 @@ const LEVELS = new Map<string, MechanicalLawLevel>([["US", 3]]);
 
 function fakeDb() {
   const bulkWrite = vi.fn(async () => ({}));
-  const db = { collection: vi.fn(() => ({ bulkWrite })) } as unknown as Db;
-  return { db, bulkWrite };
+  const insertOne = vi.fn(async () => ({}));
+  const db = { collection: vi.fn(() => ({ bulkWrite, insertOne })) } as unknown as Db;
+  return { db, bulkWrite, insertOne };
 }
 
 function dominantIndustry(rootId: string): IndustryRow[] {
@@ -121,7 +122,7 @@ describe("processBreakupCases", () => {
       },
     });
     const rootId = root._id.toString();
-    const { db, bulkWrite } = fakeDb();
+    const { db, bulkWrite, insertOne } = fakeDb();
     const notices: NotificationInput[] = [];
 
     const result = await processBreakupCases(db, {
@@ -155,6 +156,13 @@ describe("processBreakupCases", () => {
     expect(root.pendingDivestiture).toMatchObject({ dueTurn: 118 });
     expect(root.antitrustCase).toBeUndefined();
     expect(notices.map((n) => n.title)).toEqual(["Breakup ordered"]);
+    expect(ops[0].updateOne.update).toMatchObject({
+      $inc: { boardScandals: 1 },
+      $set: { lastBoardScandalTurn: 106 },
+    });
+    expect(insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: "corp", corpId: rootId, eventType: "breakup_order" })
+    );
   });
 
   it("dismisses the case when the group is no longer dominant", async () => {

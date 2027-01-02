@@ -594,6 +594,7 @@ struct BinMarket {
     country_books: IndexMap<(u32, u32), CountryBookAcc>,
     regional_books: IndexMap<(u32, u32), RegionalBookAcc>,
     whole_purchases: IndexMap<(u32, u32), HouseholdPurchase>,
+    whole_refunded_lanes: Vec<u32>,
     compact_fallback: bool,
 }
 
@@ -1075,6 +1076,7 @@ struct StaticTopology {
     deferred_freight_by_prio: FxHashMap<u64, Vec<u32>>,
     freight_priority_markers: Vec<bool>,
     market_dispatch: Vec<bool>,
+    after_market_orders: Vec<u32>,
 }
 
 impl StaticTopology {
@@ -1919,14 +1921,49 @@ impl BinMarket {
                 self.has_credit[i] = true;
             }
         }
-        for (levels, active) in self.lane_levels.iter_mut().zip(&mut self.active_levels) {
+        let reset_lane = |levels: &mut Vec<PoolLevel>, active: &mut ActiveLevels, open: &[f64]| {
             for (index, level) in levels.iter_mut().enumerate() {
-                level.pool.reset(&self.offer_avail_open);
+                level.pool.reset(open);
                 active.set(index, level.pool.total > 0.0);
                 level.accrued_sold.clear();
                 level.accrued_dirty = false;
                 level.country_shares = None;
             }
+        };
+        #[cfg(feature = "parallel")]
+        let parallel_reset =
+            self.lane_levels.len() >= 2 && crate::pool().current_num_threads() > 1 && {
+                let mut dirty_levels = 0usize;
+                'scan: for levels in &self.lane_levels {
+                    for level in levels {
+                        if level.pool.dirty {
+                            dirty_levels += 1;
+                            if dirty_levels >= 64 {
+                                break 'scan;
+                            }
+                        }
+                    }
+                }
+                dirty_levels >= 64
+            };
+        #[cfg(feature = "parallel")]
+        if parallel_reset {
+            use rayon::prelude::*;
+            let open = &self.offer_avail_open;
+            crate::pool().install(|| {
+                self.lane_levels
+                    .par_iter_mut()
+                    .zip(self.active_levels.par_iter_mut())
+                    .for_each(|(levels, active)| reset_lane(levels, active, open));
+            });
+        } else {
+            for (levels, active) in self.lane_levels.iter_mut().zip(&mut self.active_levels) {
+                reset_lane(levels, active, &self.offer_avail_open);
+            }
+        }
+        #[cfg(not(feature = "parallel"))]
+        for (levels, active) in self.lane_levels.iter_mut().zip(&mut self.active_levels) {
+            reset_lane(levels, active, &self.offer_avail_open);
         }
         self.offer_int_deliv.fill(0.0);
         self.offer_int_val.fill(f64::NAN);
@@ -1960,28 +1997,58 @@ impl BinMarket {
         self.country_books.clear();
         self.regional_books.clear();
         self.whole_purchases.clear();
+        self.whole_refunded_lanes.clear();
         self.pooled_dirty_offers.clear();
         self.pooled_trades.clear();
         self.pooled_routes.clear();
         self.pooled_delivery_pending = false;
         self.compact_fallback = false;
-        self.flow_summary = if self.track_flows && !self.omit_fills && self.kind_count > 0 {
-            Some(FlowSummary {
-                sold_by_kind: vec![0.0; self.num_offers * self.kind_count],
-                sale_units: vec![0.0; self.num_offers],
-                sale_amount: vec![0.0; self.num_offers],
-                order_amount: vec![0.0; self.num_orders],
-                cross: IndexMap::new(),
-                last_cross: None,
-                last_amount: 0.0,
-                cross_buyer: None,
-                cross_slots: vec![(usize::MAX, 0); self.across_country_count.min(1024)],
-                cross_generation: 0,
-                last_seller: NONE,
-            })
+        if self.track_flows && !self.omit_fills && self.kind_count > 0 {
+            let sold_len = self.num_offers * self.kind_count;
+            let cross_slots_len = self.across_country_count.min(1024);
+            if let Some(summary) = &mut self.flow_summary {
+                let reset_f64 = |buf: &mut Vec<f64>, len: usize| {
+                    if buf.len() == len {
+                        buf.fill(0.0);
+                    } else {
+                        buf.clear();
+                        buf.resize(len, 0.0);
+                    }
+                };
+                reset_f64(&mut summary.sold_by_kind, sold_len);
+                reset_f64(&mut summary.sale_units, self.num_offers);
+                reset_f64(&mut summary.sale_amount, self.num_offers);
+                reset_f64(&mut summary.order_amount, self.num_orders);
+                summary.cross.clear();
+                summary.last_cross = None;
+                summary.last_amount = 0.0;
+                summary.cross_buyer = None;
+                if summary.cross_slots.len() == cross_slots_len {
+                    summary.cross_slots.fill((usize::MAX, 0));
+                } else {
+                    summary.cross_slots.clear();
+                    summary.cross_slots.resize(cross_slots_len, (usize::MAX, 0));
+                }
+                summary.cross_generation = 0;
+                summary.last_seller = NONE;
+            } else {
+                self.flow_summary = Some(FlowSummary {
+                    sold_by_kind: vec![0.0; sold_len],
+                    sale_units: vec![0.0; self.num_offers],
+                    sale_amount: vec![0.0; self.num_offers],
+                    order_amount: vec![0.0; self.num_orders],
+                    cross: IndexMap::new(),
+                    last_cross: None,
+                    last_amount: 0.0,
+                    cross_buyer: None,
+                    cross_slots: vec![(usize::MAX, 0); cross_slots_len],
+                    cross_generation: 0,
+                    last_seller: NONE,
+                });
+            }
         } else {
-            None
-        };
+            self.flow_summary = None;
+        }
         for row in &mut self.contract_pair_rows {
             row.units = 0.0;
         }
@@ -2382,9 +2449,16 @@ impl BinMarket {
                     freight_priority_markers[oi] || self.order_flags[oi] & OF_AFTER_MARKET != 0;
             }
         }
+        let after_market_orders: Vec<u32> = self
+            .sorted_orders
+            .iter()
+            .copied()
+            .filter(|&oi| (self.order_flags[oi as usize] & OF_AFTER_MARKET) != 0)
+            .collect();
         StaticTopology {
             lane_regions: None,
             market_dispatch,
+            after_market_orders,
             sorted_orders: self.sorted_orders.clone(),
             phase0b_orders,
             deferred_reservation_qg,
@@ -4871,6 +4945,7 @@ impl BinMarket {
                 let fill_price = self.fills[rf.fill_idx].unit_price;
                 let fill_spill = self.fills[rf.fill_idx].spill_book;
                 let oi = self.fills[rf.fill_idx].order_idx as usize;
+                self.whole_refunded_lanes.push(self.order_lane[oi]);
                 excess -= units;
 
                 let amount = units * fill_price;
@@ -4935,6 +5010,247 @@ impl BinMarket {
         Ok(())
     }
 
+    fn populate_opening_books(
+        &mut self,
+        spillover_order_idxs: &[u32],
+        spillover_units: &[f64],
+        qty_group_max: &[f64],
+        opening_source: Option<(&[f64], &[f64])>,
+        topology: &StaticTopology,
+        scratch: &mut RunScratch,
+    ) {
+        if !self.tracked {
+            return;
+        }
+        for fi in 0..self.num_offers {
+            let oc = self.offer_country[fi];
+            if oc != NONE {
+                let comm = self.offer_comm[fi];
+                let avail = self.offer_avail_open[fi];
+                self.country_book_mut(oc, comm).supply += avail;
+            }
+        }
+        for oi in 0..self.num_orders {
+            if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 && self.order_units[oi] == 0.0 {
+                continue;
+            }
+            let oc = self.order_country[oi];
+            if oc != NONE && (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) == 0 {
+                let comm = self.order_comm[oi];
+                let units = self.order_units[oi];
+                self.country_book_mut(oc, comm).demand += units;
+            }
+        }
+        let sp_map = &mut scratch.spillover_by_order;
+        sp_map.clear();
+        for (&oi, &u) in spillover_order_idxs.iter().zip(spillover_units.iter()) {
+            if u > 0.0 {
+                sp_map.insert(oi, u);
+            }
+        }
+        let opening_budget = &mut scratch.opening_budget;
+        opening_budget.clear();
+        match opening_source {
+            Some((cash_open, credit_open)) => {
+                opening_budget.extend_from_slice(cash_open);
+                for (i, &c) in credit_open.iter().enumerate() {
+                    if c > 0.0 {
+                        opening_budget[i] += c;
+                    }
+                }
+            }
+            None => opening_budget.extend_from_slice(&self.budgets),
+        }
+        let group_asked = &mut scratch.group_asked;
+        group_asked.resize(qty_group_max.len(), 0.0);
+        group_asked.fill(0.0);
+        for oi in 0..self.num_orders {
+            if (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) != 0 {
+                continue;
+            }
+            let qg = self.order_qty_group[oi];
+            if qg != NONE {
+                group_asked[qg as usize] += self.order_units[oi];
+            }
+        }
+        let group_counted = &mut scratch.group_counted;
+        group_counted.resize(qty_group_max.len(), false);
+        group_counted.fill(false);
+        let group_left = &mut scratch.group_left;
+        group_left.clear();
+        group_left.extend_from_slice(qty_group_max);
+        for &order_idx in &topology.sorted_orders {
+            let oi = order_idx as usize;
+            if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 && self.order_units[oi] == 0.0 {
+                continue;
+            }
+            if (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) != 0 {
+                continue;
+            }
+            let cid = self.order_country[oi];
+            if cid == NONE {
+                continue;
+            }
+            let comm = self.order_comm[oi];
+            let qg = self.order_qty_group[oi];
+            if qg == NONE {
+                let u = self.order_units[oi];
+                let sp = sp_map.get(&order_idx).copied().unwrap_or(0.0);
+                let spilled = u.min(sp);
+                let row = self.country_book_mut(cid, comm);
+                add_opt(&mut row.requested, u);
+                if spilled > 0.0 {
+                    add_opt(&mut row.spillover_requested, spilled);
+                }
+            } else if !group_counted[qg as usize] {
+                group_counted[qg as usize] = true;
+                let req = qty_group_max[qg as usize].min(group_asked[qg as usize]);
+                let row = self.country_book_mut(cid, comm);
+                add_opt(&mut row.requested, req);
+            }
+            let price = if (self.order_flags[oi] & OF_HAS_CONTRACT_PRICE) != 0 {
+                self.order_contract_price[oi]
+            } else {
+                self.order_max_price[oi]
+            };
+            let mut units = self.order_units[oi];
+            if qg != NONE {
+                units = units.min(group_left[qg as usize]);
+            }
+            if price > 0.0 {
+                if (self.order_flags[oi] & OF_HAS_MAX_SPEND) != 0 {
+                    units = units.min(self.order_max_spend[oi] / price);
+                }
+                let ab = opening_budget[self.order_acct[oi] as usize].max(0.0);
+                units = units.min(ab / price);
+            }
+            units = units.max(0.0);
+            let row = self.country_book_mut(cid, comm);
+            add_opt(&mut row.funded, units);
+            let rstate = self.order_reg_state[oi];
+            if rstate != NONE {
+                self.regional_book_mut(rstate, comm).funded += units;
+            }
+            if price > 0.0 {
+                opening_budget[self.order_acct[oi] as usize] -= units * price;
+            }
+            if qg != NONE {
+                group_left[qg as usize] -= units;
+            }
+        }
+    }
+
+    fn flush_pooled_and_credit(&mut self) -> Result<(), String> {
+        self.flush_pooled_trades();
+        self.pooled_dirty_offers.sort_unstable();
+        self.pooled_dirty_offers.dedup();
+        for &offer_idx in &self.pooled_dirty_offers {
+            let fi = offer_idx as usize;
+            let (lane, li, pos) = self.offer_loc[fi];
+            let lvl = &self.lane_levels[lane as usize][li as usize];
+            if !lvl.pool.has_pooled_sales {
+                continue;
+            }
+            let pos_u = pos as usize;
+            let accrued = if pos_u < lvl.accrued_sold.len() {
+                lvl.accrued_sold[pos_u]
+            } else {
+                0.0
+            };
+            let units = accrued + lvl.pool.pooled_sold_at(pos_u);
+            let amount = units * self.offer_price[fi];
+            self.offer_totals[fi].sold += units;
+            self.offer_totals[fi].delivered += units;
+            self.offer_totals[fi].revenue += amount;
+            let sa = self.offer_acct[fi];
+            let nc = self.credited(sa, amount)?;
+            self.cash[sa as usize] = nc;
+        }
+        Ok(())
+    }
+
+    fn offer_delivered_preview(&self) -> Vec<f64> {
+        let mut out: Vec<f64> = self.offer_totals.iter().map(|t| t.delivered).collect();
+        if self.pooled_dirty_offers.is_empty() {
+            return out;
+        }
+        let mut seen = vec![false; self.num_offers];
+        for &offer_idx in &self.pooled_dirty_offers {
+            let fi = offer_idx as usize;
+            if seen[fi] {
+                continue;
+            }
+            seen[fi] = true;
+            let (lane, li, pos) = self.offer_loc[fi];
+            let lvl = &self.lane_levels[lane as usize][li as usize];
+            if !lvl.pool.has_pooled_sales {
+                continue;
+            }
+            let pos_u = pos as usize;
+            let accrued = if pos_u < lvl.accrued_sold.len() {
+                lvl.accrued_sold[pos_u]
+            } else {
+                0.0
+            };
+            out[fi] += accrued + lvl.pool.pooled_sold_at(pos_u);
+        }
+        out
+    }
+
+    fn finalize_tracked_books(&mut self) {
+        if !self.tracked {
+            return;
+        }
+        for oi in 0..self.num_orders {
+            if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 && self.order_units[oi] == 0.0 {
+                continue;
+            }
+            let rstate = self.order_reg_state[oi];
+            if rstate != NONE {
+                let comm = self.order_comm[oi];
+                let deliv = self.order_deliv[oi];
+                let has_step = (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) != 0;
+                let row = self.regional_book_mut(rstate, comm);
+                row.filled += deliv;
+                if has_step {
+                    row.funded += deliv;
+                }
+            }
+        }
+        for i in 0..self.across_touched.len() {
+            let slot = self.across_touched[i];
+            let units = self.delivered_across[slot];
+            if !(units > 0.0) {
+                continue;
+            }
+            let comm = (slot % self.across_comm_count) as u32;
+            let pair = slot / self.across_comm_count;
+            let buyer = (pair % self.across_country_count) as u32;
+            let seller = (pair / self.across_country_count) as u32;
+            self.country_book_mut(buyer, comm).imports += units;
+            self.country_book_mut(seller, comm).exports += units;
+        }
+        for oi in 0..self.num_orders {
+            if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 && self.order_units[oi] == 0.0 {
+                continue;
+            }
+            let cid = self.order_country[oi];
+            if cid == NONE {
+                continue;
+            }
+            let comm = self.order_comm[oi];
+            let bought = self.order_deliv[oi];
+            if (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) != 0 && bought > 0.0 {
+                let row = self.country_book_mut(cid, comm);
+                row.demand += bought;
+                add_opt(&mut row.requested, bought);
+                add_opt(&mut row.funded, bought);
+            }
+            let row = self.country_book_mut(cid, comm);
+            add_opt(&mut row.filled, bought);
+        }
+    }
+
     fn run(
         &mut self,
         spillover_order_idxs: &[u32],
@@ -4942,7 +5258,118 @@ impl BinMarket {
         qty_group_max: &[f64],
         topology: &StaticTopology,
         scratch: &mut RunScratch,
+        cache: Option<(&mut LaneCache, &[f64], &[f64], bool)>,
+    ) -> Result<(), String> {
+        self.run_core(
+            spillover_order_idxs,
+            spillover_units,
+            qty_group_max,
+            topology,
+            scratch,
+            cache,
+            false,
+        )
+    }
+
+    fn run_phases_0_to_4(
+        &mut self,
+        spillover_order_idxs: &[u32],
+        spillover_units: &[f64],
+        qty_group_max: &[f64],
+        topology: &StaticTopology,
+        scratch: &mut RunScratch,
+    ) -> Result<(), String> {
+        self.run_core(
+            spillover_order_idxs,
+            spillover_units,
+            qty_group_max,
+            topology,
+            scratch,
+            None,
+            true,
+        )
+    }
+
+    fn finish_phases_5_to_8(
+        &mut self,
+        spillover_order_idxs: &[u32],
+        spillover_units: &[f64],
+        qty_group_max: &[f64],
+        cash_open: &[f64],
+        credit_open: &[f64],
+        recompute_opening_books: bool,
+        topology: &StaticTopology,
+        scratch: &mut RunScratch,
+    ) -> Result<(), String> {
+        // Phase 5: After-market orders
+        for &order_idx in &topology.after_market_orders {
+            let oi = order_idx as usize;
+            if self.order_units[oi] == 0.0 {
+                let gidx = topology.order_fair_group[oi];
+                let is_active_leader = gidx != NONE
+                    && topology.fair_groups[gidx as usize].orders[0] == order_idx
+                    && topology.fair_groups[gidx as usize]
+                        .orders
+                        .iter()
+                        .any(|&o| self.order_units[o as usize] > 0.0);
+                if !is_active_leader {
+                    continue;
+                }
+            }
+            if !topology.market_dispatch[oi] {
+                continue;
+            }
+            let gidx = topology.order_fair_group[oi];
+            if gidx != NONE {
+                if topology.fair_groups[gidx as usize].orders[0] == order_idx {
+                    self.clear_fair_group(
+                        &topology.fair_groups[gidx as usize],
+                        &mut scratch.fair,
+                        &mut scratch.own_all,
+                    )?;
+                }
+            } else {
+                self.clear_single_order(
+                    order_idx,
+                    &topology.single_factors_by_level[self.order_lane[oi] as usize],
+                    &mut scratch.single,
+                    &mut scratch.own_all,
+                )?;
+            }
+        }
+
+        // Phase 6: Flush pooled offers
+        self.flush_pooled_and_credit()?;
+
+        // Phase 7: Reconcile whole household purchases
+        self.reconcile_whole_purchases()?;
+
+        // Phase 8: Finalize tracked country & regional books
+        if self.tracked && recompute_opening_books {
+            self.country_books.clear();
+            self.regional_books.clear();
+            self.populate_opening_books(
+                spillover_order_idxs,
+                spillover_units,
+                qty_group_max,
+                Some((cash_open, credit_open)),
+                topology,
+                scratch,
+            );
+        }
+        self.finalize_tracked_books();
+        Ok(())
+    }
+
+    fn run_core(
+        &mut self,
+        spillover_order_idxs: &[u32],
+        spillover_units: &[f64],
+        qty_group_max: &[f64],
+        topology: &StaticTopology,
+        scratch: &mut RunScratch,
         mut cache: Option<(&mut LaneCache, &[f64], &[f64], bool)>,
+        stop_before_after_market: bool,
     ) -> Result<(), String> {
         scratch.local_curve.first_live_level.clear();
         let regions = topology.lane_regions.as_ref();
@@ -4966,115 +5393,14 @@ impl BinMarket {
         }
 
         // Tracked opening country books: supply, demand, fundedDemandByCountry
-        if self.tracked {
-            for fi in 0..self.num_offers {
-                let oc = self.offer_country[fi];
-                if oc != NONE {
-                    let comm = self.offer_comm[fi];
-                    let avail = self.offer_avail_open[fi];
-                    self.country_book_mut(oc, comm).supply += avail;
-                }
-            }
-            for oi in 0..self.num_orders {
-                if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 && self.order_units[oi] == 0.0 {
-                    continue;
-                }
-                let oc = self.order_country[oi];
-                if oc != NONE && (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) == 0 {
-                    let comm = self.order_comm[oi];
-                    let units = self.order_units[oi];
-                    self.country_book_mut(oc, comm).demand += units;
-                }
-            }
-            // fundedDemandByCountry
-            let sp_map = &mut scratch.spillover_by_order;
-            sp_map.clear();
-            for (&oi, &u) in spillover_order_idxs.iter().zip(spillover_units.iter()) {
-                if u > 0.0 {
-                    sp_map.insert(oi, u);
-                }
-            }
-            let opening_budget = &mut scratch.opening_budget;
-            opening_budget.clear();
-            opening_budget.extend_from_slice(&self.budgets);
-            let group_asked = &mut scratch.group_asked;
-            group_asked.resize(qty_group_max.len(), 0.0);
-            group_asked.fill(0.0);
-            for oi in 0..self.num_orders {
-                if (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) != 0 {
-                    continue;
-                }
-                let qg = self.order_qty_group[oi];
-                if qg != NONE {
-                    group_asked[qg as usize] += self.order_units[oi];
-                }
-            }
-            let group_counted = &mut scratch.group_counted;
-            group_counted.resize(qty_group_max.len(), false);
-            group_counted.fill(false);
-            let group_left = &mut scratch.group_left;
-            group_left.clear();
-            group_left.extend_from_slice(qty_group_max);
-            for &order_idx in &topology.sorted_orders {
-                let oi = order_idx as usize;
-                if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 && self.order_units[oi] == 0.0 {
-                    continue;
-                }
-                if (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) != 0 {
-                    continue;
-                }
-                let cid = self.order_country[oi];
-                if cid == NONE {
-                    continue;
-                }
-                let comm = self.order_comm[oi];
-                let qg = self.order_qty_group[oi];
-                if qg == NONE {
-                    let u = self.order_units[oi];
-                    let sp = sp_map.get(&order_idx).copied().unwrap_or(0.0);
-                    let spilled = u.min(sp);
-                    let row = self.country_book_mut(cid, comm);
-                    add_opt(&mut row.requested, u);
-                    if spilled > 0.0 {
-                        add_opt(&mut row.spillover_requested, spilled);
-                    }
-                } else if !group_counted[qg as usize] {
-                    group_counted[qg as usize] = true;
-                    let req = qty_group_max[qg as usize].min(group_asked[qg as usize]);
-                    let row = self.country_book_mut(cid, comm);
-                    add_opt(&mut row.requested, req);
-                }
-                let price = if (self.order_flags[oi] & OF_HAS_CONTRACT_PRICE) != 0 {
-                    self.order_contract_price[oi]
-                } else {
-                    self.order_max_price[oi]
-                };
-                let mut units = self.order_units[oi];
-                if qg != NONE {
-                    units = units.min(group_left[qg as usize]);
-                }
-                if price > 0.0 {
-                    if (self.order_flags[oi] & OF_HAS_MAX_SPEND) != 0 {
-                        units = units.min(self.order_max_spend[oi] / price);
-                    }
-                    let ab = opening_budget[self.order_acct[oi] as usize].max(0.0);
-                    units = units.min(ab / price);
-                }
-                units = units.max(0.0);
-                let row = self.country_book_mut(cid, comm);
-                add_opt(&mut row.funded, units);
-                let rstate = self.order_reg_state[oi];
-                if rstate != NONE {
-                    self.regional_book_mut(rstate, comm).funded += units;
-                }
-                if price > 0.0 {
-                    opening_budget[self.order_acct[oi] as usize] -= units * price;
-                }
-                if qg != NONE {
-                    group_left[qg as usize] -= units;
-                }
-            }
-        }
+        self.populate_opening_books(
+            spillover_order_idxs,
+            spillover_units,
+            qty_group_max,
+            None,
+            topology,
+            scratch,
+        );
 
         let freight_by_state = &topology.freight_by_state;
         let home_by_country = &topology.home_by_country;
@@ -5500,17 +5826,18 @@ impl BinMarket {
             }};
         }
 
-        // A connected market shares accounts, supply or spending limits across
-        // lanes. Clearing directly avoids building speculative plans, checking
-        // their budgets and replaying trades on each pass. Independent regions
-        // still use parallel dispatch. Topology construction stays parallel.
+        // Keep opening region pre-planning gated on independent regions.
+        // fair_wave checks lane, group, budget and own-offer disjointness,
+        // so connected markets can still clear same-priority waves in parallel.
         #[cfg(feature = "parallel")]
-        let parallel = crate::pool().current_num_threads() > 1
-            && regions.is_none_or(|regions| regions.has_independent_regions());
+        let parallel_waves = crate::pool().current_num_threads() > 1;
         #[cfg(all(test, feature = "parallel"))]
-        let parallel = parallel && !scratch.sequential_clearing;
+        let parallel_waves = parallel_waves && !scratch.sequential_clearing;
         #[cfg(feature = "parallel")]
-        let mut region_plans = if parallel && hits.is_none() {
+        let parallel_regions =
+            parallel_waves && regions.is_none_or(|regions| regions.has_independent_regions());
+        #[cfg(feature = "parallel")]
+        let mut region_plans = if parallel_regions && hits.is_none() {
             self.plan_region_heads(sorted_orders, topology)
         } else {
             FxHashMap::default()
@@ -5625,7 +5952,7 @@ impl BinMarket {
                 }
             } else {
                 #[cfg(feature = "parallel")]
-                if parallel
+                if parallel_waves
                     && !cached_order(oi)
                     && order_fair_group[oi] != NONE
                     && !region_plans.contains_key(&order_fair_group[oi])
@@ -5658,7 +5985,7 @@ impl BinMarket {
             while index < deferred.len() {
                 let order_idx = deferred[index];
                 #[cfg(feature = "parallel")]
-                if parallel
+                if parallel_waves
                     && !cached_order(order_idx as usize)
                     && order_fair_group[order_idx as usize] != NONE
                     && !region_plans.contains_key(&order_fair_group[order_idx as usize])
@@ -5844,37 +6171,17 @@ impl BinMarket {
             }
         }
 
+        if stop_before_after_market {
+            return Ok(());
+        }
+
         // Phase 5: After-market orders
         for &order_idx in after_market.iter() {
             clear_order_dispatch!(order_idx);
         }
 
         // Phase 6: Flush pooled offers
-        self.flush_pooled_trades();
-        self.pooled_dirty_offers.sort_unstable();
-        self.pooled_dirty_offers.dedup();
-        for &offer_idx in &self.pooled_dirty_offers {
-            let fi = offer_idx as usize;
-            let (lane, li, pos) = self.offer_loc[fi];
-            let lvl = &self.lane_levels[lane as usize][li as usize];
-            if !lvl.pool.has_pooled_sales {
-                continue;
-            }
-            let pos_u = pos as usize;
-            let accrued = if pos_u < lvl.accrued_sold.len() {
-                lvl.accrued_sold[pos_u]
-            } else {
-                0.0
-            };
-            let units = accrued + lvl.pool.pooled_sold_at(pos_u);
-            let amount = units * self.offer_price[fi];
-            self.offer_totals[fi].sold += units;
-            self.offer_totals[fi].delivered += units;
-            self.offer_totals[fi].revenue += amount;
-            let sa = self.offer_acct[fi];
-            let nc = self.credited(sa, amount)?;
-            self.cash[sa as usize] = nc;
-        }
+        self.flush_pooled_and_credit()?;
 
         if let Some((cache, cash, credit, _)) = cache {
             cache.finish(self, regions.unwrap(), cash, credit);
@@ -5884,57 +6191,7 @@ impl BinMarket {
         self.reconcile_whole_purchases()?;
 
         // Phase 8: Finalize tracked country & regional books
-        if self.tracked {
-            for oi in 0..self.num_orders {
-                if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 && self.order_units[oi] == 0.0 {
-                    continue;
-                }
-                let rstate = self.order_reg_state[oi];
-                if rstate != NONE {
-                    let comm = self.order_comm[oi];
-                    let deliv = self.order_deliv[oi];
-                    let has_step = (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) != 0;
-                    let row = self.regional_book_mut(rstate, comm);
-                    row.filled += deliv;
-                    if has_step {
-                        row.funded += deliv;
-                    }
-                }
-            }
-            for i in 0..self.across_touched.len() {
-                let slot = self.across_touched[i];
-                let units = self.delivered_across[slot];
-                if !(units > 0.0) {
-                    continue;
-                }
-                let comm = (slot % self.across_comm_count) as u32;
-                let pair = slot / self.across_comm_count;
-                let buyer = (pair % self.across_country_count) as u32;
-                let seller = (pair / self.across_country_count) as u32;
-                self.country_book_mut(buyer, comm).imports += units;
-                self.country_book_mut(seller, comm).exports += units;
-            }
-            for oi in 0..self.num_orders {
-                if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 && self.order_units[oi] == 0.0 {
-                    continue;
-                }
-                let cid = self.order_country[oi];
-                if cid == NONE {
-                    continue;
-                }
-                let comm = self.order_comm[oi];
-                let bought = self.order_deliv[oi];
-                if (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) != 0 && bought > 0.0 {
-                    let row = self.country_book_mut(cid, comm);
-                    row.demand += bought;
-                    add_opt(&mut row.requested, bought);
-                    add_opt(&mut row.funded, bought);
-                }
-                // filledByCountry
-                let row = self.country_book_mut(cid, comm);
-                add_opt(&mut row.filled, bought);
-            }
-        }
+        self.finalize_tracked_books();
 
         let _ = EPS_ROUND;
         Ok(())
@@ -8248,6 +8505,7 @@ fn parse_market(u32s: &[u32], f64s: &[f64]) -> Result<BinMarket, String> {
         country_books: IndexMap::new(),
         regional_books: IndexMap::new(),
         whole_purchases: IndexMap::new(),
+        whole_refunded_lanes: Vec::new(),
         compact_fallback: false,
     };
 
@@ -8275,6 +8533,13 @@ pub fn settle_producer_market_bin_core(u32s: &[u32], f64s: &[f64]) -> Result<Vec
     Ok(market.encode_output())
 }
 
+struct SplitState {
+    flags: u32,
+    needs_fallback: bool,
+    recompute_opening_books: bool,
+    activated_orders: Vec<u32>,
+}
+
 pub struct PreparedBinMarketCore {
     market: BinMarket,
     topology: StaticTopology,
@@ -8291,6 +8556,7 @@ pub struct PreparedBinMarketCore {
     state_changed: bool,
     last_cache_mode: Option<(bool, bool)>,
     lane_cache: LaneCache,
+    split_state: Option<SplitState>,
     #[cfg(test)]
     cache_disabled: bool,
 }
@@ -8337,6 +8603,7 @@ impl PreparedBinMarketCore {
         }
         self.last_run_valid = false;
         self.last_cache_mode = None;
+        self.split_state = None;
         self.market.reset(
             &self.cash_open,
             &self.credit_open,
@@ -8856,12 +9123,22 @@ mod prepared_tests {
 
     #[cfg(feature = "parallel")]
     #[test]
-    fn shared_seller_clears_connected_lanes_without_speculative_plans() {
+    fn shared_seller_runs_fair_waves_without_region_heads_and_matches_serial_bits() {
         let (indices, values) = fair_regions(false, true);
         let mut prepared = PreparedBinMarketCore::new(&indices, &values).unwrap();
         assert_eq!(prepared.topology.lane_regions.as_ref().unwrap().count(), 1);
         let mut serial = PreparedBinMarketCore::new(&indices, &values).unwrap();
         serial.scratch.sequential_clearing = true;
+        let kinds = [0; 12];
+        for market in [&mut prepared, &mut serial] {
+            market.set_trade_flow_kinds(&kinds, 1).unwrap();
+            market.set_contract_pairs(&[3, 0, 0, NONE]).unwrap();
+        }
+        let flags = HF_HAS_DEMAND_CURVE
+            | HF_DEFER_WHOLE_ON_OVERDRAFT
+            | HF_TRACK_COUNTRY_BOOKS
+            | HF_TRACK_TRADE_FLOWS
+            | HF_TRACK_INTERNAL_DELIV;
         for market in [&mut prepared, &mut serial] {
             market.set_flags(HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES, false);
             market.settle_planning().unwrap();
@@ -8870,11 +9147,26 @@ mod prepared_tests {
         }
         assert_market_bits(&prepared, &serial);
         assert!(prepared.market.trade_count > 0);
-        assert_eq!(
-            prepared.settle_full(0).unwrap(),
-            serial.settle_full(0).unwrap()
-        );
-        assert_eq!(prepared.scratch.fair_wave_jobs, 0);
+        // Run twice to also verify reused flow_summary buffers match serial output.
+        for _ in 0..2 {
+            assert_eq!(
+                prepared.settle_full(flags).unwrap(),
+                serial.settle_full(flags).unwrap()
+            );
+            assert_market_bits(&prepared, &serial);
+            assert_eq!(
+                prepared.trade_flow_summary(&kinds, 1).unwrap(),
+                serial.trade_flow_summary(&kinds, 1).unwrap()
+            );
+            assert_eq!(prepared.contract_pair_flows(), serial.contract_pair_flows());
+            prepared.patch_offers(&[0], &[4.75]).unwrap();
+            serial.patch_offers(&[0], &[4.75]).unwrap();
+        }
+        if crate::pool().current_num_threads() > 1 {
+            assert!(prepared.scratch.fair_wave_jobs > 0);
+        } else {
+            assert_eq!(prepared.scratch.fair_wave_jobs, 0);
+        }
         assert_eq!(prepared.scratch.region_jobs, 0);
     }
 
@@ -9760,6 +10052,147 @@ mod prepared_tests {
             );
         }
     }
+
+    fn split_after_market_fixture(
+        flags: u32,
+        after_market_flags: u32,
+        order0_flags: u32,
+        order0_units: f64,
+        am_cash: f64,
+        am_credit: f64,
+    ) -> (Vec<u32>, Vec<f64>) {
+        // 4 accounts: 0=seller0, 1=seller1, 2=buyer0, 3=after_market_buyer
+        // 2 equal-priced offers on lane 0 (pooled), 2 countries
+        // 2 orders: 0=regular, 1=zero-unit OF_AFTER_MARKET template
+        let mut u32s = vec![
+            flags, 4, 2, 2, 1, 2, 1, 1, 0, 0, 0, 0, NONE, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ];
+        u32s.extend([0, 0]); // lane_comm, lane_book
+        u32s.extend([
+            0, 0, 0, 0, 0, 0, 0, 0, // offer 0: acct 0, country 0
+            1, 0, 0, 0, 1, 0, 0, 1, // offer 1: acct 1, country 1
+        ]);
+        u32s.extend([
+            2, 0, 0, 0, 0, 0, 0, NONE, NONE, NONE, NONE, 0, 0, 0, 0, order0_flags,
+            3, 0, 0, 0, 1, 0, 0, NONE, NONE, NONE, NONE, 0, 0, 0, 0, after_market_flags,
+        ]);
+        u32s.extend([0, 1]); // sorted_orders
+        u32s.push(0); // elig_offsets
+        let f64s = vec![
+            // cash (4), credit (4)
+            0.0, 0.0, 100.0, am_cash, 0.0, 0.0, 0.0, am_credit,
+            // offers (2 * 4): avail, price, internal_price, pad
+            10.0, 2.0, 0.0, 0.0, 10.0, 2.0, 0.0, 0.0,
+            // orders (2 * 5): units, max_price, max_spend, contract_price, priority
+            order0_units, 3.0, 0.0, 0.0, 1.0,
+            0.0, 3.0, 0.0, 0.0, 0.0,
+            // curve_sensitivity
+            0.0,
+        ];
+        (u32s, f64s)
+    }
+
+    #[test]
+    fn after_market_split_matches_stateless_bit_exact() {
+        let flags = HF_TRACK_COUNTRY_BOOKS | HF_TRACK_TRADE_FLOWS | HF_TRACK_INTERNAL_DELIV;
+        let cases = [
+            // (name, am_flags, order0_flags, order0_units, am_cash, am_credit, patch_units, patch_spend)
+            (
+                "pooled_demand_step",
+                OF_AFTER_MARKET | OF_HAS_DEMAND_STEP_POS | OF_HAS_MAX_SPEND,
+                0,
+                6.0,
+                50.0,
+                0.0,
+                8.0,
+                16.0,
+            ),
+            (
+                "pooled_opening_books",
+                OF_AFTER_MARKET | OF_HAS_MAX_SPEND,
+                0,
+                6.0,
+                50.0,
+                0.0,
+                5.0,
+                10.0,
+            ),
+            (
+                "whole_refund_fallback",
+                OF_AFTER_MARKET | OF_HAS_DEMAND_STEP_POS,
+                OF_WHOLE_UNITS,
+                5.5,
+                50.0,
+                0.0,
+                4.0,
+                0.0,
+            ),
+            (
+                "credit_neg_fallback",
+                OF_AFTER_MARKET | OF_HAS_DEMAND_STEP_POS,
+                0,
+                6.0,
+                0.0,
+                20.0,
+                4.0,
+                0.0,
+            ),
+            (
+                "no_activation",
+                OF_AFTER_MARKET | OF_HAS_DEMAND_STEP_POS,
+                0,
+                6.0,
+                50.0,
+                0.0,
+                0.0,
+                0.0,
+            ),
+        ];
+        for (name, am_flags, order0_flags, order0_units, am_cash, am_credit, patch_u, patch_s) in
+            cases
+        {
+            let (u32s, f64s) = split_after_market_fixture(
+                flags,
+                am_flags,
+                order0_flags,
+                order0_units,
+                am_cash,
+                am_credit,
+            );
+            let kinds = [0, 1];
+            let mut split = PreparedBinMarketCore::new(&u32s, &f64s).unwrap();
+            split.set_trade_flow_kinds(&kinds, 2).unwrap();
+            let preview = split.settle_until_after_market(flags).unwrap();
+            assert_eq!(preview.len(), 2, "{name}");
+            // Verify read-only preview includes pooled sales without crediting seller cash yet
+            let total_preview: f64 = preview.iter().sum();
+            assert_eq!(total_preview, order0_units, "{name} preview total");
+            assert_eq!(split.market.cash[0], 0.0, "{name} seller0 cash untouched");
+            assert_eq!(split.market.cash[1], 0.0, "{name} seller1 cash untouched");
+            if patch_u > 0.0 {
+                split
+                    .patch_after_market_orders(&[1], &[patch_u], &[patch_s])
+                    .unwrap();
+            }
+            let split_bytes = split.finish_after_market().unwrap();
+            let split_flow = split.trade_flow_summary(&kinds, 2).unwrap();
+
+            let mut fresh = PreparedBinMarketCore::new(&u32s, &f64s).unwrap();
+            fresh.set_trade_flow_kinds(&kinds, 2).unwrap();
+            if patch_u > 0.0 {
+                fresh.patch_orders(&[1], &[patch_u], &[patch_s]).unwrap();
+            }
+            let fresh_bytes = fresh.settle_full(flags).unwrap();
+            let fresh_flow = fresh.trade_flow_summary(&kinds, 2).unwrap();
+
+            assert_eq!(split_bytes, fresh_bytes, "{name} output bytes");
+            assert_eq!(
+                split_flow.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+                fresh_flow.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+                "{name} trade flow summary"
+            );
+        }
+    }
 }
 
 impl PreparedBinMarketCore {
@@ -9799,6 +10232,7 @@ impl PreparedBinMarketCore {
             state_changed: false,
             last_cache_mode: None,
             lane_cache: LaneCache::default(),
+            split_state: None,
             #[cfg(test)]
             cache_disabled: false,
         })
@@ -9849,6 +10283,7 @@ impl PreparedBinMarketCore {
         if pairs.len() % 4 != 0 {
             return Err("Invalid contract pair rows".into());
         }
+        self.split_state = None;
         self.state_changed = true;
         self.market.contract_buyer_mask.fill(false);
         self.market.contract_seller_mask.fill(false);
@@ -9900,6 +10335,7 @@ impl PreparedBinMarketCore {
         if idxs.len() != avail.len() || idxs.iter().any(|&i| i as usize >= self.market.num_offers) {
             return Err("Invalid market patch".into());
         }
+        self.split_state = None;
         for (&idx, &value) in idxs.iter().zip(avail) {
             let fi = idx as usize;
             if self.market.offer_avail_open[fi] != value {
@@ -9932,6 +10368,7 @@ impl PreparedBinMarketCore {
         {
             return Err("Invalid order patch".into());
         }
+        self.split_state = None;
         let regions = self.topology.lane_regions.as_ref().unwrap();
         let mut changed = |order: usize| {
             self.lane_cache.invalidate(regions.order_region[order]);
@@ -9945,6 +10382,7 @@ impl PreparedBinMarketCore {
     }
 
     pub fn patch_qty_groups(&mut self, idxs: &[u32], max_units: &[f64]) -> Result<(), String> {
+        self.split_state = None;
         let regions = self.topology.lane_regions.as_ref().unwrap();
         patch_indexed(&mut self.qty_group_max, idxs, max_units, |group| {
             self.lane_cache.invalidate(regions.quantity_region[group]);
@@ -9956,6 +10394,7 @@ impl PreparedBinMarketCore {
     }
 
     pub fn patch_spend_groups(&mut self, idxs: &[u32], max_spend: &[f64]) -> Result<(), String> {
+        self.split_state = None;
         let regions = self.topology.lane_regions.as_ref().unwrap();
         patch_indexed(&mut self.spend_group_max, idxs, max_spend, |group| {
             self.lane_cache.invalidate(regions.spend_region[group]);
@@ -9970,6 +10409,7 @@ impl PreparedBinMarketCore {
         if cash.len() != self.cash_open.len() {
             return Err("Invalid cash patch".into());
         }
+        self.split_state = None;
         for (index, (before, &after)) in self.cash_open.iter_mut().zip(cash).enumerate() {
             if before.to_bits() != after.to_bits() {
                 *before = after;
@@ -9983,6 +10423,7 @@ impl PreparedBinMarketCore {
     }
 
     pub fn patch_credit(&mut self, idxs: &[u32], credit: &[f64]) -> Result<(), String> {
+        self.split_state = None;
         patch_indexed(&mut self.credit_open, idxs, credit, |account| {
             self.market
                 .fair_generations
@@ -9995,6 +10436,7 @@ impl PreparedBinMarketCore {
         if units.len() != self.spillover_units.len() {
             return Err("Invalid spillover patch".into());
         }
+        self.split_state = None;
         self.state_changed |= self
             .spillover_units
             .iter()
@@ -10047,6 +10489,169 @@ impl PreparedBinMarketCore {
     pub fn settle_full(&mut self, flags: u32) -> Result<Vec<u8>, String> {
         self.set_flags(flags | HF_RECORD_COMPACT_FALLBACK, true);
         self.run(false)?;
+        Ok(self.market.encode_output())
+    }
+
+    fn after_market_order_needs_fallback(&self, oi: usize) -> bool {
+        let m = &self.market;
+        let of = m.order_flags[oi];
+        let acct = m.order_acct[oi];
+        let lane = m.order_lane[oi];
+        let qg = m.order_qty_group[oi];
+        let gidx = self.topology.order_fair_group[oi];
+        if gidx != NONE
+            && self.topology.fair_groups[gidx as usize]
+                .orders
+                .iter()
+                .any(|&o| (m.order_flags[o as usize] & OF_AFTER_MARKET) == 0)
+        {
+            return true;
+        }
+        let triggers_p0 = m.own_sites_first
+            && (of & (OF_HAS_SUPPLIER_OFFER_ID | OF_HAS_CONTRACT_PRICE)) == 0
+            && qg == NONE
+            && !m.market_first[acct as usize]
+            && m.order_has_own_lane[oi]
+            && m.own_by_lane[lane as usize]
+                .get(&acct)
+                .is_some_and(|v| !v.is_empty());
+        let qg_deferred = qg != NONE && self.topology.deferred_reservation_qg[qg as usize];
+        let triggers_p1 = m.is_state_first_comm(m.order_comm[oi])
+            && m.order_state[oi] != NONE
+            && (of & OF_STATE_FIRST_AFTER_HIGHER) == 0
+            && !m.market_first[acct as usize]
+            && !self.topology.is_outside_first(acct, lane)
+            && !qg_deferred;
+        let triggers_p1b = !self.topology.home_by_country.is_empty()
+            && (of & OF_HOME_COUNTRY_FIRST) != 0
+            && m.order_country[oi] != NONE
+            && (of & (OF_HAS_SUPPLIER_OFFER_ID | OF_HAS_CONTRACT_PRICE)) == 0
+            && !m.market_first[acct as usize]
+            && !self.topology.is_outside_first(acct, lane)
+            && !qg_deferred
+            && self.topology.home_by_country.contains_key(&(lane, m.order_country[oi]));
+        triggers_p0 || triggers_p1 || triggers_p1b
+    }
+
+    pub fn settle_until_after_market(&mut self, flags: u32) -> Result<Vec<f64>, String> {
+        let full_flags = flags | HF_RECORD_COMPACT_FALLBACK;
+        self.set_flags(full_flags, true);
+        self.last_run_valid = false;
+        self.last_cache_mode = None;
+        self.split_state = None;
+        self.market.reset(
+            &self.cash_open,
+            &self.credit_open,
+            &self.qty_group_max,
+            &self.spend_group_max,
+        );
+        self.market.fair_generations.begin(false);
+        self.market.run_phases_0_to_4(
+            &self.spillover_order_idxs,
+            &self.spillover_units,
+            &self.qty_group_max,
+            &self.topology,
+            &mut self.scratch,
+        )?;
+        let needs_fallback = self.topology.after_market_orders.iter().any(|&oi| {
+            let oi = oi as usize;
+            self.market.order_units[oi] > 0.0 && self.after_market_order_needs_fallback(oi)
+        });
+        self.split_state = Some(SplitState {
+            flags: full_flags,
+            needs_fallback,
+            recompute_opening_books: false,
+            activated_orders: Vec::new(),
+        });
+        self.state_changed = false;
+        Ok(self.market.offer_delivered_preview())
+    }
+
+    pub fn patch_after_market_orders(
+        &mut self,
+        idxs: &[u32],
+        units: &[f64],
+        max_spend: &[f64],
+    ) -> Result<(), String> {
+        if idxs.len() != units.len()
+            || idxs.len() != max_spend.len()
+            || idxs.iter().any(|&i| {
+                i as usize >= self.market.num_orders
+                    || (self.market.order_flags[i as usize] & OF_AFTER_MARKET) == 0
+            })
+        {
+            return Err("Invalid after-market order patch".into());
+        }
+        if self.split_state.is_none() {
+            return Err("No pending split market settlement".into());
+        }
+        let regions = self.topology.lane_regions.as_ref().unwrap();
+        let mut changed = |order: usize| {
+            self.lane_cache.invalidate(regions.order_region[order]);
+            self.market
+                .fair_generations
+                .patch(FairResource::Order, order);
+            self.state_changed = true;
+        };
+        patch_indexed(&mut self.market.order_units, idxs, units, &mut changed)?;
+        patch_indexed(&mut self.market.order_max_spend, idxs, max_spend, changed)?;
+        let mut needs_fallback = false;
+        let mut recompute_opening_books = false;
+        for (&idx, &u) in idxs.iter().zip(units) {
+            if u > 0.0 {
+                let oi = idx as usize;
+                if self.after_market_order_needs_fallback(oi) {
+                    needs_fallback = true;
+                }
+                if (self.market.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) == 0 {
+                    recompute_opening_books = true;
+                }
+            }
+        }
+        let split = self.split_state.as_mut().unwrap();
+        split.needs_fallback |= needs_fallback;
+        split.recompute_opening_books |= recompute_opening_books;
+        for (&idx, &u) in idxs.iter().zip(units) {
+            if u > 0.0 {
+                split.activated_orders.push(idx);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn finish_after_market(&mut self) -> Result<Vec<u8>, String> {
+        let split = self
+            .split_state
+            .take()
+            .ok_or_else(|| "No pending split market settlement".to_string())?;
+        if split.needs_fallback {
+            return self.settle_full(split.flags);
+        }
+        self.market.finish_phases_5_to_8(
+            &self.spillover_order_idxs,
+            &self.spillover_units,
+            &self.qty_group_max,
+            &self.cash_open,
+            &self.credit_open,
+            split.recompute_opening_books,
+            &self.topology,
+            &mut self.scratch,
+        )?;
+        let refund_on_residual = !self.market.whole_refunded_lanes.is_empty()
+            && self.topology.after_market_orders.iter().any(|&oi| {
+                let lane = self.market.order_lane[oi as usize];
+                self.market.whole_refunded_lanes.contains(&lane)
+            });
+        let credit_neg_in_p5 = split.activated_orders.iter().any(|&oi| {
+            let acct = self.market.order_acct[oi as usize] as usize;
+            self.market.has_credit[acct] && self.market.cash[acct] < 0.0
+        });
+        if refund_on_residual || credit_neg_in_p5 {
+            return self.settle_full(split.flags);
+        }
+        self.last_run_valid = true;
+        self.state_changed = false;
+        self.last_cache_mode = None;
         Ok(self.market.encode_output())
     }
 

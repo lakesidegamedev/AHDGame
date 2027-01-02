@@ -12,6 +12,12 @@ import {
   planRefugeeReceptions,
   servingCohortsForReception,
 } from "@/lib/livingConflict/rules/refugeeReception";
+import { listBattleDead } from "@/lib/db/collections/battleReports";
+import {
+  battleDeathsCountedThrough,
+  planBattleDeaths,
+  uncountedBattleDead,
+} from "./rules/battleDeaths";
 import { pandemicMortality } from "@/lib/livingConflict/rules/pandemic";
 import type { Db } from "mongodb";
 import type { State } from "@/lib/db/types/state";
@@ -57,6 +63,7 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { resolveVotingAgeEligible } from "@/lib/constants/votingAge";
 import { resolveGameYear } from "@/lib/era/era";
 import { resolveWorkingAgeEligible, resolveRetirementAgeEligible } from "@/lib/constants/laborAge";
+import type { EmploymentState } from "@/lib/labour/rules/employment";
 import {
   totalPopulation,
   votingAgePopulation,
@@ -71,6 +78,7 @@ import {
   economicPullFactor,
   applyEconomicPull,
   capNetMigrants,
+  netMigrationInflowCap,
   worldMigrationScale,
   ECON_PULL_NEUTRAL,
   labourShortageMigrationBonusPct,
@@ -89,6 +97,8 @@ import {
   computeInternalNetTargets,
   applyInternalMigration,
 } from "./flows/internalMigration";
+import { planJobsLedMigration, type JobsLedRegionInput } from "./flows/jobsLedMigration";
+import { tiltInternationalArrivals } from "./flows/jobsLedArrivals";
 import {
   resolveConscriptionPolicy,
   estimateConscriptionEffects,
@@ -154,7 +164,11 @@ interface MetricsDoc {
     costOfLiving?: { value?: number };
     labourWageIndex?: { value?: number };
     labourTightness?: { value?: number };
+    laborForce?: { value?: number };
+    labourDemand?: { value?: number };
+    labourDemandWageIndex?: { value?: number };
   };
+  labourEmployment?: EmploymentState;
 }
 
 /** Per-region work carried from the local-flow stage into the internal-migration stage. */
@@ -178,6 +192,12 @@ interface RegionWork {
 
 const val = (x: { value?: number } | undefined, dflt: number): number =>
   typeof x?.value === "number" && Number.isFinite(x.value) ? (x.value as number) : dflt;
+
+const numVal = (x: { value?: number } | undefined): number | null =>
+  typeof x?.value === "number" && Number.isFinite(x.value) ? (x.value as number) : null;
+
+const employedOf = (record: EmploymentState | undefined): number | null =>
+  record && Number.isFinite(record.corporateEmployed) ? record.corporateEmployed : null;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -275,6 +295,10 @@ export async function runDemographicFlows(
     "economic.costOfLiving.value": 1,
     "economic.labourWageIndex.value": 1,
     "economic.labourTightness.value": 1,
+    "economic.laborForce.value": 1,
+    "economic.labourDemand.value": 1,
+    "economic.labourDemandWageIndex.value": 1,
+    labourEmployment: 1,
   } as Record<string, 1>;
   const gameStatePromise = gameStateCollection(db).findOne<
     {
@@ -540,6 +564,10 @@ export async function runDemographicFlows(
     m: ReturnType<typeof metricsById.get>;
     countryId: string;
     cappedNet: number;
+    /** Region population this step (people); feeds the arrival tilt. */
+    population: number;
+    /** Per-turn inflow ceiling (people) the arrival tilt must respect. */
+    inflowCap: number;
     turnsPerStep: number;
     conscription: ReturnType<typeof estimateConscriptionEffects>;
     conscriptionPolicy: ConscriptionPolicy;
@@ -625,16 +653,18 @@ export async function runDemographicFlows(
     // not dominates, the output-gap pull. Index 1.0 gives x1.0.
     const wageFactor = labourMigrationWageFactor(val(m?.economic?.labourWageIndex, 1));
     econPull = Math.max(0.5, Math.min(1.5, econPull * wageFactor));
+    // Only the open labour-migration rows lift the ceiling; every other
+    // setting keeps the general cap exactly as before.
+    const visaHeadroomPct =
+      useResetMetrics &&
+      LABOUR_MIGRATION_RULES[lawPositions?.labour ?? "center"].recruitsIntoEmigration
+        ? labourVisaPct
+        : 0;
     const cappedNet = capNetMigrants(
       applyEconomicPull(baseNet, econPull),
       popNow,
       turnsPerStep,
-      // Only the open labour-migration rows lift the ceiling; every other
-      // setting keeps the general cap exactly as before.
-      useResetMetrics &&
-        LABOUR_MIGRATION_RULES[lawPositions?.labour ?? "center"].recruitsIntoEmigration
-        ? labourVisaPct
-        : 0
+      visaHeadroomPct
     );
 
     // Conscription (§4.5): resolve the country's policy and withdraw the serving
@@ -652,10 +682,48 @@ export async function runDemographicFlows(
       m,
       countryId: demo.countryId,
       cappedNet,
+      population: popNow,
+      inflowCap: netMigrationInflowCap(popNow, turnsPerStep, visaHeadroomPct),
       turnsPerStep,
       conscription,
       conscriptionPolicy: policy,
     });
+  }
+
+  // ── Pass 1a-arrivals: tilt where each country's international arrivals settle ──
+  // The nets above were sized per region by policy, laws and each regional
+  // economy. This pass only redistributes a country's POSITIVE intake toward
+  // regions whose employers are short-staffed and pay above the country's
+  // going rate — the same gate as the Stage 2 jobs-led flow — so arrivals
+  // follow the jobs. The national intake is conserved exactly, each region
+  // stays inside its own inflow cap, regions taking no migrants keep taking
+  // none (policy remains the master gate), and emigrating regions are
+  // untouched: nothing here moves residents between regions.
+  const prepsByCountry = new Map<string, RegionPrep[]>();
+  for (const prep of preps) {
+    const list = prepsByCountry.get(prep.countryId) ?? [];
+    list.push(prep);
+    prepsByCountry.set(prep.countryId, list);
+  }
+  for (const countryPreps of prepsByCountry.values()) {
+    const tilted = tiltInternationalArrivals(
+      countryPreps.map((p): JobsLedRegionInput => ({
+        id: p.demo._id,
+        population: p.population,
+        laborForce: numVal(p.m?.economic?.laborForce),
+        labourDemand: numVal(p.m?.economic?.labourDemand),
+        demandWageIndex: numVal(p.m?.economic?.labourDemandWageIndex),
+        corporateEmployed: employedOf(p.m?.labourEmployment),
+        employment: p.m?.labourEmployment ?? null,
+        unemploymentRate: numVal(p.m?.economic?.unemploymentRate),
+      })),
+      countryPreps.map((p) => ({
+        id: p.demo._id,
+        netMigrants: p.cappedNet,
+        inflowCap: p.inflowCap,
+      }))
+    );
+    for (const p of countryPreps) p.cappedNet = tilted.get(p.demo._id) ?? p.cappedNet;
   }
 
   // Member free movement pairs a modeled origin with a modeled destination.
@@ -922,8 +990,40 @@ export async function runDemographicFlows(
     work.flows.netMigration += receptions.netByRegion[region.regionId] ?? 0;
   }
 
+  // Battles are fought earlier in this same turn. Counting from each country's last
+  // population stamp charges every battle once, even when this step skips turns.
+  const sovereignOf = (regionId: string, fallback: string) =>
+    stateById.get(regionId)?.countryId ?? fallback;
+  const countedThrough = battleDeathsCountedThrough(
+    real.map((demo) => ({
+      countryId: sovereignOf(demo._id, demo.countryId),
+      stamp: (demo as typeof demo & StampedTarget).populationFlowStamp,
+    })),
+    turn,
+    worldEpochId
+  );
+  const battleDeaths = planBattleDeaths(
+    uncountedBattleDead(
+      await listBattleDead(db, Math.min(...countedThrough.values()), turn),
+      countedThrough,
+      turn
+    ),
+    preps.map((prep) => ({
+      regionId: prep.demo._id,
+      countryId: sovereignOf(prep.demo._id, prep.countryId),
+      vector: workById.get(prep.demo._id)!.vector,
+      sexEnabled: prep.conscriptionPolicy.sexEnabled,
+    }))
+  );
+  for (const [regionId, vector] of battleDeaths.vectors) {
+    const work = workById.get(regionId)!;
+    work.vector = vector;
+    work.flows.deaths += battleDeaths.deathsByRegion[regionId] ?? 0;
+  }
+
   // ── Stage 2: per-country INTERNAL migration (cross-region, zero-sum, N1/F-B) ──
   let circuitBreakerTrips = 0;
+  const jobsLedNetByRegion = new Map<string, number>();
   const byCountry = new Map<string, RegionWork[]>();
   for (const w of works) {
     const list = byCountry.get(w.countryId) ?? [];
@@ -974,6 +1074,48 @@ export async function runDemographicFlows(
       w.flows.netMigration += totalPopulation(finalVector) - (pop.get(w.id) ?? 0);
       w.vector = finalVector;
     }
+
+    // Fast jobs-led relocation: a region whose employers together want more
+    // workers than they have hired, and pay above the going rate offered
+    // elsewhere in the country, draws jobless people from the country's
+    // other regions. Bilateral cohort transfers keep each move zero-sum.
+    const jobsLed = planJobsLedMigration(
+      countryWorks.map((w): JobsLedRegionInput => ({
+        id: w.id,
+        population: totalPopulation(w.vector),
+        laborForce: numVal(w.m?.economic?.laborForce),
+        labourDemand: numVal(w.m?.economic?.labourDemand),
+        demandWageIndex: numVal(w.m?.economic?.labourDemandWageIndex),
+        corporateEmployed: employedOf(w.m?.labourEmployment),
+        employment: w.m?.labourEmployment ?? null,
+        unemploymentRate: numVal(w.m?.economic?.unemploymentRate),
+      })),
+      countryWorks[0].turnsPerStep,
+      MAX_INTERNAL_CHANGE_FRACTION
+    );
+    for (const pair of jobsLed.pairs) {
+      const origin = workById.get(pair.originId);
+      const destination = workById.get(pair.destinationId);
+      if (!origin || !destination) continue;
+      const moved = transferBilateralCohorts(
+        origin.vector,
+        destination.vector,
+        pair.people,
+        profile
+      );
+      origin.vector = moved.origin;
+      destination.vector = moved.destination;
+      origin.flows.netMigration -= moved.moved;
+      destination.flows.netMigration += moved.moved;
+      jobsLedNetByRegion.set(
+        pair.originId,
+        (jobsLedNetByRegion.get(pair.originId) ?? 0) - moved.moved
+      );
+      jobsLedNetByRegion.set(
+        pair.destinationId,
+        (jobsLedNetByRegion.get(pair.destinationId) ?? 0) + moved.moved
+      );
+    }
   }
 
   // ── Stage 3: derive readouts from the FINAL vectors and persist ──
@@ -1020,6 +1162,8 @@ export async function runDemographicFlows(
         sexRatio: clamp(pm.sexRatio, ...METRIC_BOUNDS.sexRatio),
         dependencyRatio: clamp(pm.dependencyRatio, ...METRIC_BOUNDS.dependencyRatio),
         demographicDecline: clamp(pm.demographicDecline, ...METRIC_BOUNDS.demographicDecline),
+        // Net jobs-led relocation this step (people, signed), for the labour readout.
+        jobsLedMigration: jobsLedNetByRegion.get(regionId) ?? 0,
       },
       ...(v2Countries.has(countryId as "US" | "UK" | "JP")
         ? {

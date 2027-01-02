@@ -329,6 +329,7 @@ const BANK_PROJECTION = {
   countryId: 1,
   primeRate: 1,
   tradeGrowth: 1,
+  backgroundTradePressure: 1,
   spreadFeeReserveBalances: 1,
   inflationHistory: { $slice: -1 },
   gdpGrowthHistory: { $slice: -1 },

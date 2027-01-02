@@ -102,7 +102,7 @@ export const FUNDED_BUYER_LABELS: Record<FundedBuyerKind, { name: string; descri
       "What governments ordered from their budgets last turn. Each country spends the share of its budget line that matches the share of its economy run by companies in the game. Ordered units the market could not supply were not received.",
   },
   investmentBuyer: {
-    name: "Construction and investment",
+    name: "Construction and company services",
     description:
       "What construction and investment buyers ordered last turn. Ordered units the market could not supply were not received.",
   },

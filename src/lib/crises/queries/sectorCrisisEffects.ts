@@ -4,10 +4,11 @@ import { crisesCollection } from "@/lib/db/repositories/crises";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { buildMarketContext } from "@/lib/market/marketContext";
 import { getMarketSystemModeForDb } from "@/lib/market/featureFlag";
+import { loadWarOutputCuts } from "@/lib/military/warOutput";
 import { sectorCrisisEffects } from "../rules/sectorCrisisEffects";
 
 export async function loadSectorCrisisEffects(db: Db, currentTurn: number) {
-  const [crises, config, mode] = await Promise.all([
+  const [crises, config, mode, wars] = await Promise.all([
     crisesCollection(db)
       .find(
         { status: "active", startTurn: { $lte: currentTurn } },
@@ -38,7 +39,9 @@ export async function loadSectorCrisisEffects(db: Db, currentTurn: number) {
       }
     ),
     getMarketSystemModeForDb(db),
+    loadWarOutputCuts(db),
   ]);
+  const sources = [...crises, ...wars];
   const market = buildMarketContext(mode, {
     currentTurn,
     rampTurns: config?.marketGovernorRampTurns,
@@ -47,7 +50,11 @@ export async function loadSectorCrisisEffects(db: Db, currentTurn: number) {
     glideMode: config?.marketGovernorGlideMode,
     glideFloor: config?.marketGovernorGlideFloor,
   });
-  const affectsState = (crisis: Crisis, countryId: string, stateId: string) =>
+  const affectsState = (
+    crisis: Pick<Crisis, "scope" | "countryIds" | "regionIds">,
+    countryId: string,
+    stateId: string
+  ) =>
     crisis.scope === "global" ||
     (crisis.scope === "country"
       ? crisis.countryIds.includes(countryId)
@@ -58,7 +65,7 @@ export async function loadSectorCrisisEffects(db: Db, currentTurn: number) {
     countryId: string
   ) =>
     sectorCrisisEffects(
-      crises.filter((crisis) => affectsState(crisis, countryId, sector.stateId)),
+      sources.filter((crisis) => affectsState(crisis, countryId, sector.stateId)),
       sector,
       currentTurn,
       market

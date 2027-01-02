@@ -4,6 +4,7 @@
  */
 import { v2VotePosition } from "@/lib/resetLegislation/rules/politicalPositions";
 import { resetLawFamilyById } from "@/lib/resetLegislation/catalog";
+import { standingLawLeverNote } from "@/lib/resetLegislation/rules/lawLevers";
 import type { PolicyProvenance } from "../policyRecordPayload";
 import type { PolicyRecordResponse } from "../types";
 
@@ -84,6 +85,7 @@ export interface ResetLawProgramRow {
   enactedYear: number | null;
   /** Legacy statute ids this program replaced; those rows must leave the book. */
   supersededSourceIds?: readonly string[];
+  scope?: "national" | "regional";
 }
 
 export function recordIdForResetLaw(familyId: string): string {
@@ -95,6 +97,8 @@ export function buildResetLawRecord(row: ResetLawProgramRow): PolicyRecordRespon
     (level) => level.position === row.choice
   )?.position;
   const position = choice ? v2VotePosition({ familyId: row.familyId, choice }) : null;
+  const leverNote =
+    row.scope !== "regional" ? standingLawLeverNote(row.familyId, row.choice) : null;
   return {
     recordType: "policy",
     legislationTypeId: recordIdForResetLaw(row.familyId),
@@ -108,6 +112,7 @@ export function buildResetLawRecord(row: ResetLawProgramRow): PolicyRecordRespon
     hasSocial: position?.social !== undefined,
     metricEffects: [],
     detailText: `In force from turn ${row.effectiveTurn}`,
+    ...(leverNote ? { leverNote } : {}),
     enactedByKind: "bill",
     enactedByBillId: row.enactedByBillId,
   };

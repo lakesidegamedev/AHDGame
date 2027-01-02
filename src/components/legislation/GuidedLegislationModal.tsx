@@ -6,14 +6,19 @@ import {
 } from "@/components/bills/CorporateOperatingLimitEditor";
 import { renderGuidedLegislationModalView } from "./GuidedLegislationModal.view";
 
-import { observedDirection } from "./guidedLegislationFormat";
+import { observedDirection, stripCountryAgencyPrefix } from "./guidedLegislationFormat";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import type {
   ConstitutionalReformProvision,
   StimulusChecksProvision,
   UnionLawProvision,
+  UpperChamberReformProvision,
 } from "@/lib/db/types/legislation";
+import {
+  countryHasUpperChamber,
+  upperChamberAmendmentAllowed,
+} from "@/lib/constitution/upperChamberAmendment";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { LawChoice } from "@/lib/resetLegislation/rules/eligibility";
 import { useToast } from "@/contexts/ToastContext";
@@ -23,6 +28,8 @@ import type { BillCategory } from "@shared/constants/legislation";
 import { primaryMetricById, primaryMetrics } from "@/lib/resetMetrics/catalog";
 import { playerMetricDescription } from "@/lib/resetMetrics/presentation";
 import { estimateObservedMetricChange } from "@/lib/resetMetrics/rules/effectForecast";
+import { effectivePolicyPressure } from "@/lib/resetMetrics/rules/policyPressure";
+import { POLICY_PRESSURE_SCORE_POINTS } from "@/lib/resetMetrics/rules/policyDrift";
 import {
   isResetMetricScoreCountry,
   type ResetMetricScoreCountry,
@@ -88,13 +95,18 @@ interface CatalogResponse {
   balanceNotice: string;
   year?: number;
   nationalGdpLocal?: number;
+  activeLevers?: { wageFloor: boolean; monopolyCharge: boolean };
   families: CatalogFamily[];
   metrics?: CatalogMetric[];
   taxes: CatalogTax[];
 }
 
 interface MetricBoardResponse {
-  metrics?: Array<{ id: string; observation: { value: number | null } }>;
+  metrics?: Array<{
+    id: string;
+    observation: { value: number | null };
+    policyPressure?: { netLaw: number; cabinet: number; combined: number } | null;
+  }>;
 }
 
 interface LegacyTaxType {
@@ -115,6 +127,7 @@ type DraftProvision =
   | { kind: "tariff"; row: TariffProvisionInput }
   | { kind: "union_law"; provision: UnionLawProvision }
   | { kind: "constitutional_reform"; provision: ConstitutionalReformProvision }
+  | { kind: "upper_chamber_reform"; provision: UpperChamberReformProvision }
   | { kind: "stimulus_checks"; provision: StimulusChecksProvision }
   | {
       kind: "law";
@@ -143,6 +156,7 @@ const SUBSIDIES_DOMAIN = "Subsidies";
 const TRADE_DOMAIN = "Trade";
 const UNION_LAW_DOMAIN = "Union law";
 const CONSTITUTIONAL_REFORM_DOMAIN = "Constitutional reform";
+const UPPER_CHAMBER_REFORM_DOMAIN = "Upper chamber reform";
 const STIMULUS_CHECKS_DOMAIN = "Stimulus checks";
 
 const SUBSIDY_ACTIONS: { action: SubsidyAction; title: string; description: string }[] = [
@@ -214,7 +228,7 @@ function categoryForDraft(
         ? "trade"
         : provision.kind === "tax"
           ? "tax"
-          : provision.kind === "constitutional_reform"
+          : provision.kind === "constitutional_reform" || provision.kind === "upper_chamber_reform"
             ? "social"
             : provision.kind === "stimulus_checks"
               ? "economy"
@@ -298,6 +312,9 @@ function useGuidedLegislationModalContext({
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [legacyTaxes, setLegacyTaxes] = useState<LegacyTaxType[]>([]);
   const [metricValues, setMetricValues] = useState<Record<string, number | null>>({});
+  const [metricPressures, setMetricPressures] = useState<
+    Record<string, { raw: number; combined: number }>
+  >({});
   const [loadError, setLoadError] = useState("");
   const [step, setStep] = useState<Step>("starting");
   const [path, setPath] = useState<"domain" | "metric" | "custom">("domain");
@@ -367,6 +384,19 @@ function useGuidedLegislationModalContext({
             (metricBoard.metrics ?? []).map((row) => [row.id, row.observation.value])
           )
         );
+        setMetricPressures(
+          Object.fromEntries(
+            (metricBoard.metrics ?? [])
+              .filter((row) => row.policyPressure)
+              .map((row) => [
+                row.id,
+                {
+                  raw: row.policyPressure!.netLaw + row.policyPressure!.cabinet,
+                  combined: row.policyPressure!.combined,
+                },
+              ])
+          )
+        );
       })
       .catch((error: unknown) => {
         if (!cancelled)
@@ -405,6 +435,13 @@ function useGuidedLegislationModalContext({
   const unionLaw = draft.find((p) => p.kind === "union_law");
   const canOfferConstitutionalReform = scope === "national" && !queue && offerSubsidies !== false;
   const constitutionalReform = draft.find((p) => p.kind === "constitutional_reform");
+  const canOfferUpperChamberReform =
+    scope === "national" &&
+    !queue &&
+    offerSubsidies !== false &&
+    upperChamberAmendmentAllowed(worldFlags.regionMode) &&
+    countryHasUpperChamber(countryId);
+  const upperChamberReform = draft.find((p) => p.kind === "upper_chamber_reform");
   const canOfferStimulusChecks = scope === "national" && !queue && offerSubsidies !== false;
   const stimulusChecks = draft.find((p) => p.kind === "stimulus_checks");
   const hasTradeOnlyDraft = draft.some(
@@ -420,6 +457,7 @@ function useGuidedLegislationModalContext({
       ...(canOfferStimulusChecks && !hasTradeOnlyDraft ? [STIMULUS_CHECKS_DOMAIN] : []),
       ...(canOfferUnionLaw && draft.length === 0 ? [UNION_LAW_DOMAIN] : []),
       ...(canOfferConstitutionalReform && draft.length === 0 ? [CONSTITUTIONAL_REFORM_DOMAIN] : []),
+      ...(canOfferUpperChamberReform && draft.length === 0 ? [UPPER_CHAMBER_REFORM_DOMAIN] : []),
     ];
   }, [
     availableTaxes.length,
@@ -430,6 +468,7 @@ function useGuidedLegislationModalContext({
     hasTradeOnlyDraft,
     canOfferUnionLaw,
     canOfferConstitutionalReform,
+    canOfferUpperChamberReform,
     draft.length,
   ]);
   const metrics = useMemo(() => {
@@ -473,35 +512,52 @@ function useGuidedLegislationModalContext({
         ?.favorableNormalizedPoints ?? 0;
     return Number((proposedPoints - currentPoints).toFixed(4));
   };
+  const marginalMetricEffect = (
+    candidateFamily: CatalogFamily,
+    candidateOption: CatalogOption,
+    metricId: string
+  ) => {
+    const rawDelta = normalizedEffectChange(candidateFamily, candidateOption, metricId);
+    const currentRaw = metricPressures[metricId]?.raw ?? 0;
+    const effectiveDelta =
+      effectivePolicyPressure(currentRaw + rawDelta) - effectivePolicyPressure(currentRaw);
+    const conditionPoints = effectiveDelta * POLICY_PRESSURE_SCORE_POINTS;
+    const crowded =
+      Math.abs(rawDelta) > 0.001 && Math.abs(effectiveDelta) < Math.abs(rawDelta) * 0.85;
+    return { rawDelta, effectiveDelta, conditionPoints, crowded };
+  };
   const metricEffectIndicator = (
     candidateFamily: CatalogFamily,
     candidateOption: CatalogOption,
     metricId: string
   ) => {
-    const normalizedChange = normalizedEffectChange(candidateFamily, candidateOption, metricId);
-    if (Math.abs(normalizedChange) < 0.0001) return "At equilibrium";
+    const { rawDelta, effectiveDelta, conditionPoints } = marginalMetricEffect(
+      candidateFamily,
+      candidateOption,
+      metricId
+    );
+    if (Math.abs(rawDelta) < 0.0001) return "At equilibrium";
     const definition = primaryMetricById(metricId);
     const country = resetMetricCountry(countryId);
     if (!definition || !country) return "Direction unavailable";
     const forecast = estimateObservedMetricChange({
       metric: definition,
       currentValue: metricValues[metricId] ?? null,
-      favorableNormalizedPoints: normalizedChange,
+      favorableNormalizedPoints: conditionPoints,
       countryId: country,
       year: catalog?.year ?? 1991,
     });
     if (!forecast) return "Direction unavailable";
     // A rating already at its best or worst still leaves the figure free to move.
     if (forecast.delta === 0 && definition.interpretation === "lower")
-      return observedDirection(-normalizedChange);
+      return observedDirection(-effectiveDelta);
     if (forecast.delta === 0 && definition.interpretation === "higher")
-      return observedDirection(normalizedChange);
+      return observedDirection(effectiveDelta);
     return observedDirection(forecast.delta);
   };
   const agencyName = (candidate: CatalogFamily) =>
     candidate.overseeingAgencyName ??
-    candidate.overseeingAgencyId
-      .replace(/^(us|uk|jp)_/, "")
+    stripCountryAgencyPrefix(candidate.overseeingAgencyId)
       .split("_")
       .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
       .join(" ");
@@ -731,6 +787,7 @@ function useGuidedLegislationModalContext({
         if (provision.kind === "tariff") return tariffToPayload(provision.row);
         if (provision.kind === "union_law") return provision.provision;
         if (provision.kind === "constitutional_reform") return provision.provision;
+        if (provision.kind === "upper_chamber_reform") return provision.provision;
         if (provision.kind === "stimulus_checks") return provision.provision;
         if (provision.kind === "law") {
           return {
@@ -872,6 +929,9 @@ function useGuidedLegislationModalContext({
       CONSTITUTIONAL_REFORM_DOMAIN,
       constitutionalReform,
       canOfferConstitutionalReform,
+      UPPER_CHAMBER_REFORM_DOMAIN,
+      upperChamberReform,
+      canOfferUpperChamberReform,
       STIMULUS_CHECKS_DOMAIN,
       stimulusChecks,
       canOfferStimulusChecks,
@@ -914,6 +974,8 @@ function useGuidedLegislationModalContext({
       liveDraftFiscalPreview,
       loadError,
       matchingFamilies,
+      marginalMetricEffect,
+      activeLevers: catalog?.activeLevers,
       metric,
       metricEffectIndicator,
       metricName,

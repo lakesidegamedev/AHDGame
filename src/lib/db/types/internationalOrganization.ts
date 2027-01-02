@@ -120,6 +120,8 @@ export type OrganizationResolutionType =
   | "set_dues"
   | "set_posture"
   | "fund_agency"
+  /** Take a member's vote away for a while. */
+  | "suspend_member"
   /** Declare a new war against a player-enabled country. Bloc organisations only. */
   | "declare_war"
   /** Enter an existing conflict on a named side. Bloc organisations only. */
@@ -190,6 +192,10 @@ export interface OrganizationLegislation {
    * held by the other side.
    */
   joinConflictDefendingCountryId?: CountryId;
+  /** `suspend_member`: the member that loses its vote. */
+  suspendedCountryId?: CountryId;
+  /** `suspend_member`: turn the member gets its vote back and the resolution terminates. */
+  suspensionExpiresOnTurn?: number;
   proposingCountryId: CountryId;
   proposedByCharacterId: ObjectId;
   proposedByCharacterName: string;

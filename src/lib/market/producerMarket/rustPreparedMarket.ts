@@ -151,6 +151,7 @@ export class PreparedRustMarket {
   private readonly snapshotQtyGroups: ChangedSlots;
   private readonly ordersByQtyGroup = new Map<number, number[]>();
   private tradeFlowKindsSet = false;
+  private pendingSplitOptions?: FullPassOptions;
   private readonly orderKindIds: Uint32Array;
   private readonly kindLabels: string[] = [];
   private readonly wideBookIds: Uint32Array;
@@ -212,7 +213,33 @@ export class PreparedRustMarket {
       const states = new Map<string, number>();
       for (let i = 0; i < packed.stateList.length; i++) states.set(packed.stateList[i], i);
       const rows: number[] = [];
-      const seen = new Set<string>();
+      const stateStride = packed.stateList.length + 1;
+      const canPackCommState = packed.commList.length * stateStride <= Number.MAX_SAFE_INTEGER;
+      const seenPacked = canPackCommState ? new Map<number, Map<number, Set<number>>>() : null;
+      const seenNested = canPackCommState
+        ? null
+        : new Map<number, Map<number, Map<number, Set<number>>>>();
+      const markPair = (buyer: number, seller: number, comm: number, state: number): boolean => {
+        if (seenPacked) {
+          let bySeller = seenPacked.get(buyer);
+          if (!bySeller) seenPacked.set(buyer, (bySeller = new Map()));
+          let commStates = bySeller.get(seller);
+          if (!commStates) bySeller.set(seller, (commStates = new Set()));
+          const packedKey = comm * stateStride + (state === NONE ? 0 : state + 1);
+          if (commStates.has(packedKey)) return false;
+          commStates.add(packedKey);
+          return true;
+        }
+        let bySeller = seenNested!.get(buyer);
+        if (!bySeller) seenNested!.set(buyer, (bySeller = new Map()));
+        let byComm = bySeller.get(seller);
+        if (!byComm) bySeller.set(seller, (byComm = new Map()));
+        let stateSet = byComm.get(comm);
+        if (!stateSet) byComm.set(comm, (stateSet = new Set()));
+        if (stateSet.has(state)) return false;
+        stateSet.add(state);
+        return true;
+      };
       for (const pair of contractPairs) {
         const buyer = accounts.get(pair.buyerCorpId);
         const seller = accounts.get(pair.supplierCorpId);
@@ -221,17 +248,11 @@ export class PreparedRustMarket {
           continue;
         }
         const pairState = pair.stateId ? states.get(pair.stateId) : undefined;
-        const key0 = `${buyer}:${seller}:${comm}:${NONE}`;
-        if (!seen.has(key0)) {
-          seen.add(key0);
+        if (markPair(buyer, seller, comm, NONE)) {
           rows.push(buyer, seller, comm, NONE);
         }
-        if (pairState !== undefined) {
-          const key1 = `${buyer}:${seller}:${comm}:${pairState}`;
-          if (!seen.has(key1)) {
-            seen.add(key1);
-            rows.push(buyer, seller, comm, pairState);
-          }
+        if (pairState !== undefined && markPair(buyer, seller, comm, pairState)) {
+          rows.push(buyer, seller, comm, pairState);
         }
       }
       (
@@ -665,6 +686,117 @@ export class PreparedRustMarket {
     };
   }
 
+  get supportsAfterMarketSplit(): boolean {
+    return (
+      typeof this.wasmMarket.settle_until_after_market === "function" &&
+      typeof this.wasmMarket.patch_after_market_orders === "function" &&
+      typeof this.wasmMarket.finish_after_market === "function"
+    );
+  }
+
+  settleUntilAfterMarket({
+    trackCountryBooks = this.input.trackCountryBooks,
+    omitReceiptFills = this.input.omitReceiptFills,
+    skipPrices = false,
+  }: FullPassOptions = {}) {
+    if (!this.supportsAfterMarketSplit) {
+      throw new Error("Prepared market addon does not support after-market split");
+    }
+    this.lastCompactOutput = false;
+    this.setWholeUnits(true);
+    const flags =
+      this.baseFlags |
+      (trackCountryBooks === true ? HF_TRACK_COUNTRY_BOOKS : 0) |
+      (omitReceiptFills ? HF_OMIT_RECEIPT_FILLS : 0) |
+      (skipPrices ? HF_SKIP_PRICES : 0) |
+      (!omitReceiptFills ? HF_TRACK_TRADE_FLOWS : 0);
+    this.flushPatches();
+    if (!omitReceiptFills && !this.tradeFlowKindsSet) {
+      this.wasmMarket.set_trade_flow_kinds(this.orderKindIds, Math.max(1, this.kindLabels.length));
+      this.tradeFlowKindsSet = true;
+    }
+    const delivered = this.wasmMarket.settle_until_after_market!(flags);
+    this.pendingSplitOptions = { trackCountryBooks, omitReceiptFills, skipPrices };
+    const offers = new Array<CompactPreview["offers"][number]>(this.input.offers.length);
+    for (let i = 0; i < this.input.offers.length; i++) {
+      offers[i] = {
+        id: this.input.offers[i].id,
+        offeredUnits: this.packed.f64s[marketOfferUnitsSlot(this.packed, i)],
+        deliveredUnits: delivered[i],
+      };
+    }
+    return { offers };
+  }
+
+  patchAfterMarketOrders(orders: readonly PurchaseOrder[]): boolean {
+    if (!this.supportsAfterMarketSplit || !this.pendingSplitOptions) return false;
+    const seen = new Set<string>();
+    const indices: number[] = [];
+    for (const order of orders) {
+      const index = this.orderIndex(order.id);
+      if (
+        !this.templateIds.has(order.id) ||
+        index === undefined ||
+        seen.has(order.id) ||
+        order.afterMarket !== true ||
+        order.spendGroup != null
+      )
+        return false;
+      seen.add(order.id);
+      const original = this.input.orders[index];
+      if (
+        original.accountId !== order.accountId ||
+        original.commodity !== order.commodity ||
+        original.book !== order.book ||
+        original.maximumUnitPrice !== order.maximumUnitPrice ||
+        original.wholeUnits !== order.wholeUnits ||
+        original.priority !== order.priority ||
+        original.supplierOfferId !== order.supplierOfferId ||
+        original.contractUnitPrice !== order.contractUnitPrice ||
+        original.countryId !== order.countryId ||
+        original.stateId !== order.stateId ||
+        original.demandStep !== order.demandStep ||
+        original.storeRouted !== order.storeRouted ||
+        original.afterMarket !== order.afterMarket ||
+        (original.maximumSpend == null) !== (order.maximumSpend == null) ||
+        original.quantityGroup?.id !== order.quantityGroup?.id ||
+        original.quantityGroup?.maximumUnits !== order.quantityGroup?.maximumUnits
+      )
+        return false;
+      indices.push(index);
+    }
+    const idxs = new Uint32Array(indices.length);
+    const { values, values2 } = this.patchScratch(indices.length);
+    for (let i = 0; i < indices.length; i++) {
+      const order = orders[i];
+      const index = indices[i];
+      const slot = marketOrderUnitsSlot(this.packed, index);
+      const units = nonNegative(order.units, "order units");
+      const spend =
+        order.maximumSpend == null ? 0 : nonNegative(order.maximumSpend, "order spending limit");
+      this.packed.f64s[slot] = units;
+      this.packed.f64s[slot + 2] = spend;
+      idxs[i] = index;
+      values[i] = units;
+      values2[i] = spend;
+      this.buyerOrders.set(order.id, order);
+      this.activeOrderMask[index] = 1;
+      this.snapshotOrderIndices.add(index);
+    }
+    this.wasmMarket.patch_after_market_orders!(idxs, values, values2);
+    return true;
+  }
+
+  finishAfterMarket() {
+    const options = this.pendingSplitOptions;
+    if (!options || !this.supportsAfterMarketSplit) {
+      throw new Error("No pending split market settlement");
+    }
+    this.pendingSplitOptions = undefined;
+    const bytes = this.wasmMarket.finish_after_market!();
+    return this.decodeFullPass(bytes, options);
+  }
+
   settleFullPass({
     trackCountryBooks = this.input.trackCountryBooks,
     omitReceiptFills = this.input.omitReceiptFills,
@@ -1038,6 +1170,16 @@ export function bindPreparedProductionMarket(
       market.patchDirtyBuyerOrdersIfCompatible(orders),
     patchResidualOrdersOnly: (orders: readonly PurchaseOrder[]) =>
       market.patchResidualOrdersOnly(orders),
+    get supportsAfterMarketSplit() {
+      return market.supportsAfterMarketSplit;
+    },
+    settleUntilAfterMarket: (options: FullPassOptions) => {
+      patchCash();
+      return market.settleUntilAfterMarket(options);
+    },
+    patchAfterMarketOrders: (orders: readonly PurchaseOrder[]) =>
+      market.patchAfterMarketOrders(orders),
+    finishAfterMarket: () => market.finishAfterMarket(),
     patchSpilloverUnits: (units: ReadonlyMap<string, number>) => market.patchSpilloverUnits(units),
     orderIndex: (id: string) => market.orderIndex(id),
     orderLookupsFor: (result: ProducerMarketResult) => market.orderLookupsFor(result),

@@ -6,6 +6,9 @@ import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { billsCollection } from "@/lib/db/repositories/bills";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
+import { placeInstantAdOrder } from "@/lib/politicalMedia/instantAds";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -360,6 +363,9 @@ export async function purchasePacAd(
   if (scrutiny.restrictedUntilTurn != null) {
     groupSet.restrictedUntilTurn = scrutiny.restrictedUntilTurn;
   }
+  if (auditScandal) {
+    groupSet.lastAudit = { turn: context.currentTurn, fineAmount: auditScandal.fineAmount };
+  }
   const ledger = politicalGroupLedgerCollection(db);
 
   const run = async (session?: ClientSession) => {
@@ -478,6 +484,7 @@ export async function purchasePacAd(
             $set: {
               scrutiny: before.scrutiny,
               restrictedUntilTurn: before.restrictedUntilTurn ?? null,
+              lastAudit: before.lastAudit ?? null,
               updatedAt: new Date(),
             },
           }
@@ -495,6 +502,27 @@ export async function purchasePacAd(
       return { success: true, duplicate: true, cost, actions, bonus: 0 };
     }
     throw error;
+  }
+
+  const gameConfig = await gameConfigCollection(db).findOne(
+    { _id: "default" },
+    { projection: { politicalMediaMarketEnabled: 1 } }
+  );
+  if (gameConfig?.politicalMediaMarketEnabled) {
+    await placeInstantAdOrder(db, {
+      source: "pac_ad",
+      turn: context.currentTurn,
+      countryId: group.countryId,
+      stateId: input.stateId,
+      payer: {
+        collection: "politicalGroups",
+        documentId: group._id,
+        path: "treasury",
+        currencyCode: COUNTRY_CURRENCY_MAP[group.countryId as CountryId] ?? "USD",
+        localPerAnchor: context.quote.rate,
+        amountLocal: cost,
+      },
+    });
   }
 
   if (recordAttack) {

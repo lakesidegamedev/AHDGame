@@ -6,6 +6,9 @@ import { customAlignmentPoleId } from "@/lib/constants/alignmentEras";
 // need an access table. Every country here is player-enabled, which keeps the
 // rolls these tests were written against unchanged.
 // Route policy fixtures; atomic command rollback and races have dedicated suites.
+vi.mock("@/lib/db/repositories/orgCompliance", () => ({
+  orgComplianceCollection: () => ({ find: () => ({ toArray: async () => [] }) }),
+}));
 vi.mock("@/lib/api/withRecordedEconomicCommand", () => ({
   withRecordedEconomicCommand: async (
     db: unknown,

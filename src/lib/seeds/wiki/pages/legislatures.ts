@@ -70,6 +70,7 @@ export const legislaturesPages: readonly WikiSeedPage[] = [
     difficulty: "advanced",
     contentType: "reference",
     estimatedReadTime: 8,
+    lastUpdated: "2027-01-02",
   },
   {
     slug: "congress-leadership",

@@ -22,7 +22,7 @@ import {
   nationalLeadershipDurationMinimum,
 } from "@/lib/elections/party/nationalPartyElectionConstants";
 import {
-  getEligibleVoterSet,
+  getProposalVoterSet,
   isPositionShiftLocked,
   isProposalTypeLocked,
 } from "@/lib/parties/proposals";
@@ -316,7 +316,7 @@ async function getTargetEligibleSet(db: Db, proposal: CommitteeProposal): Promis
     { projection: { committeeIds: 1, chairId: 1, viceChairId: 1, treasurerId: 1 } }
   );
   if (!target) return new Set();
-  return getEligibleVoterSet(target);
+  return getProposalVoterSet(target);
 }
 
 // GET /api/country/[code]/parties/[id]/committee/proposals
@@ -340,7 +340,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const party = await findPartyBySequentialId(db, partyId, countryId);
     if (!party) return errorResponse(404, "Party not found");
 
-    const eligibleVoterSet = getEligibleVoterSet(party);
+    const eligibleVoterSet = getProposalVoterSet(party);
     const now = new Date();
     const myCharStr = myCharacterId.toString();
     const isEligibleVoter = eligibleVoterSet.has(myCharStr);
@@ -385,7 +385,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const proposingSetMap = new Map(
       proposingPartiesForIncoming.map((p) => [
         p._id.toString(),
-        getEligibleVoterSet(p as PoliticalParty),
+        getProposalVoterSet(p as PoliticalParty),
       ])
     );
 
@@ -548,7 +548,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     const characterId = user.character._id;
     // Proposer eligibility: chair, vice-chair, or any committee member.
     // Treasurer can vote but not propose; the resolution voter set
-    // still includes treasurer via `getEligibleVoterSet`.
+    // still includes treasurer via `getProposalVoterSet`.
     const characterIdStr = characterId.toString();
     const isChair = party.chairId?.toString() === characterIdStr;
     const isViceChair = party.viceChairId?.toString() === characterIdStr;
@@ -875,7 +875,7 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     if (proposalDoc.removeOfficeHolder) {
       const { role, targetCharacterId } = proposalDoc.removeOfficeHolder;
-      const voters = getEligibleVoterSet(party);
+      const voters = getProposalVoterSet(party);
       voters.delete(targetCharacterId.toString());
       await notifyRemovalVoteOpened({
         party,
@@ -889,7 +889,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (proposalDoc.expelMember) {
-      const voters = getEligibleVoterSet(party);
+      const voters = getProposalVoterSet(party);
       await notifyExpelVoteOpened({
         db,
         party,

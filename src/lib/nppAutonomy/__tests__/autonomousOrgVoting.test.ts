@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 
-const { isActiveMock, getMembersMock, upsertMock } = vi.hoisted(() => ({
+const { isActiveMock, getMembersMock, voteOpMock, legBulkMock, elecBulkMock } = vi.hoisted(() => ({
   isActiveMock: vi.fn(),
   getMembersMock: vi.fn(),
-  upsertMock: vi.fn().mockResolvedValue({ matchedCount: 1 }),
+  voteOpMock: vi.fn((documentId: unknown, vote: { countryId?: string; vote?: string }) => ({
+    documentId,
+    vote,
+  })),
+  legBulkMock: vi.fn(async (ops: unknown[]) => ({ matchedCount: ops.length })),
+  elecBulkMock: vi.fn(async (ops: unknown[]) => ({ matchedCount: ops.length })),
 }));
 
 vi.mock("../featureFlag", () => ({
@@ -14,7 +19,8 @@ vi.mock("@/lib/internationalOrganizations/service", () => ({
   getMembers: (...args: unknown[]) => getMembersMock(...args),
 }));
 vi.mock("@/lib/internationalOrganizations/voteWrite", () => ({
-  upsertPendingOrganizationVote: (...args: unknown[]) => upsertMock(...args),
+  pendingOrganizationVoteOp: (documentId: unknown, vote: { countryId?: string; vote?: string }) =>
+    voteOpMock(documentId, vote),
 }));
 
 const collectionDocs: Record<string, unknown[]> = {
@@ -28,9 +34,11 @@ vi.mock("@/lib/db/collections", () => ({
   })),
   getOrganizationLegislationCollection: vi.fn(async () => ({
     find: () => ({ toArray: async () => collectionDocs.legislation }),
+    bulkWrite: legBulkMock,
   })),
   getOrganizationLeadershipElectionsCollection: vi.fn(async () => ({
     find: () => ({ toArray: async () => collectionDocs.elections }),
+    bulkWrite: elecBulkMock,
   })),
 }));
 
@@ -49,7 +57,11 @@ function makeDb(mode?: "shadow" | "active"): Db {
       }
       if (name === "npps") {
         return {
-          findOne: vi.fn().mockResolvedValue({ _id: new ObjectId(), name: "Rep NPP" }),
+          find: vi.fn().mockReturnValue({
+            toArray: vi
+              .fn()
+              .mockResolvedValue([{ _id: new ObjectId(), countryId: "FR", name: "Rep NPP" }]),
+          }),
         };
       }
       return { findOne: vi.fn().mockResolvedValue(null) };
@@ -60,7 +72,9 @@ function makeDb(mode?: "shadow" | "active"): Db {
 beforeEach(() => {
   isActiveMock.mockReset();
   getMembersMock.mockReset();
-  upsertMock.mockClear().mockResolvedValue({ matchedCount: 1 });
+  voteOpMock.mockClear();
+  legBulkMock.mockClear();
+  elecBulkMock.mockClear();
   collectionDocs.proposals = [];
   collectionDocs.legislation = [];
   collectionDocs.elections = [];
@@ -83,7 +97,7 @@ describe("castAutonomousOrgVotes", () => {
 
     expect(count).toBe(0);
     expect(getMembersMock).not.toHaveBeenCalled();
-    expect(upsertMock).not.toHaveBeenCalled();
+    expect(voteOpMock).not.toHaveBeenCalled();
   });
 
   it("does not vote on a membership proposal, whose ballot it can never be on", async () => {
@@ -106,7 +120,7 @@ describe("castAutonomousOrgVotes", () => {
     const count = await castAutonomousOrgVotes(makeDb("shadow"), 10);
 
     expect(count).toBe(0);
-    expect(upsertMock).not.toHaveBeenCalled();
+    expect(voteOpMock).not.toHaveBeenCalled();
   });
 
   it("still votes in a leadership election, which is decided by the wider roll", async () => {
@@ -129,8 +143,9 @@ describe("castAutonomousOrgVotes", () => {
     const count = await castAutonomousOrgVotes(makeDb("shadow"), 5);
 
     expect(count).toBe(1);
-    expect(upsertMock.mock.calls[0][2].countryId).toBe("UK");
-    expect(upsertMock.mock.calls[0][2].vote).toBe("yes");
+    expect(voteOpMock.mock.calls[0][1].countryId).toBe("UK");
+    expect(voteOpMock.mock.calls[0][1].vote).toBe("yes");
+    expect(elecBulkMock).toHaveBeenCalledTimes(1);
   });
 
   it("casts yes for autonomy-active named parties on FTA legislation", async () => {
@@ -146,7 +161,8 @@ describe("castAutonomousOrgVotes", () => {
 
     const count = await castAutonomousOrgVotes(makeDb("shadow"), 7);
     expect(count).toBe(1);
-    expect(upsertMock.mock.calls[0][2].countryId).toBe("FR");
+    expect(voteOpMock.mock.calls[0][1].countryId).toBe("FR");
+    expect(legBulkMock).toHaveBeenCalledTimes(1);
   });
 
   it("does nothing when no member is autonomy-active", async () => {
@@ -158,6 +174,6 @@ describe("castAutonomousOrgVotes", () => {
 
     const count = await castAutonomousOrgVotes(makeDb("shadow"), 3);
     expect(count).toBe(0);
-    expect(upsertMock).not.toHaveBeenCalled();
+    expect(voteOpMock).not.toHaveBeenCalled();
   });
 });

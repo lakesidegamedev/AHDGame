@@ -156,6 +156,24 @@
         "indexedSummary": "Marktpreis {percent}"
       }
     },
+    "subsidiaryAutoFund": {
+      "title": "Automatische Finanzierung",
+      "intro": "Überweist einmal pro Runde automatisch Geld an diese Tochtergesellschaft, direkt aus der Barreserve der Muttergesellschaft.",
+      "enable": "Automatische Finanzierung aktivieren",
+      "modeLabel": "Betrag",
+      "fixedMode": "Fester Betrag pro Runde",
+      "profitShareMode": "Anteil am Gewinn der Muttergesellschaft",
+      "fixedAmountLabel": "Betrag pro Runde (Währung der Muttergesellschaft)",
+      "profitShareLabel": "Gewinnanteil (%)",
+      "profitHint": "Basiert auf dem Nettogewinn der Muttergesellschaft in dieser Runde.",
+      "keepOutOfDebtLabel": "Schuldenfrei halten",
+      "keepOutOfDebtHint": "Füllt die Tochtergesellschaft zusätzlich auf, wenn eine Runde mit negativem Bargeld endet.",
+      "save": "Finanzierungsregel speichern",
+      "saving": "Speichern...",
+      "saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen.",
+      "lastApplied": "Letzte automatische Überweisung: Runde {turn}",
+      "neverApplied": "Noch keine automatische Überweisung. Die Regel greift erstmals am Ende der nächsten Runde."
+    },
     "sectorInvestment": {
       "expandLabour": {
         "title": "Jobs und Arbeitskräfte",
@@ -1798,6 +1816,7 @@
       "summaryGovernance": "Governance",
       "summaryEffShort": "Eff. {score}/100",
       "summaryReputation": "Reputation {score}/100",
+      "summaryScandals": "{count, plural, one {# jüngster Skandal} other {# jüngste Skandale}}",
       "summaryAudit": "Prüfung",
       "summaryFindingsNone": "Keine Mängel",
       "summaryFindings": "{count, plural, one {# Hinweis} other {# Hinweise}}",

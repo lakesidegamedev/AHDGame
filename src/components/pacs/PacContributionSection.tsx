@@ -8,6 +8,7 @@ import { computeQuickFillContributionAmount } from "@/lib/pacs/rules/contributio
 import { formatPacMoney } from "@/lib/pacs/rules/view";
 import { formatPercent } from "@/lib/ui/numbers";
 import { CorpControls } from "./CorpControls";
+import { PacSponsorGift } from "./PacSponsorGift";
 import { PAC_BTN_PRIMARY, PAC_INPUT_CLASS, PacSectionHeader, PacSegmentedControl } from "./PacUi";
 import type { PacGroupDetail } from "./types";
 
@@ -107,7 +108,12 @@ export function PacContributionSection({
       ) : (
         <div className="space-y-4">
           {viewer.isMember ? (
-            canGiveAsCharacter ? (
+            viewer.coolingOffEndsTurn != null ? (
+              <p className="text-body-sm text-warning">
+                You left office recently. National law lets you give to political groups again from
+                turn {viewer.coolingOffEndsTurn}.
+              </p>
+            ) : canGiveAsCharacter ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 text-body-sm">
                   <span className="text-muted">Your cumulative gifts</span>
@@ -219,6 +225,8 @@ export function PacContributionSection({
               by law.
             </p>
           )}
+
+          <PacSponsorGift detail={detail} onDone={onRefresh} />
 
           {myCorps.length > 0 && (
             <div className="space-y-1 border-t border-card-border pt-4">

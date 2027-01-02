@@ -170,6 +170,34 @@ impl PreparedBinMarket {
             .map_err(Error::from_reason)
     }
 
+    #[napi(js_name = "settle_until_after_market")]
+    pub fn settle_until_after_market(&mut self, flags: u32) -> Result<Float64Array> {
+        self.market_mut()?
+            .settle_until_after_market(flags)
+            .map(Into::into)
+            .map_err(Error::from_reason)
+    }
+
+    #[napi(js_name = "patch_after_market_orders")]
+    pub fn patch_after_market_orders(
+        &mut self,
+        idxs: Uint32Array,
+        units: Float64Array,
+        max_spend: Float64Array,
+    ) -> Result<()> {
+        self.market_mut()?
+            .patch_after_market_orders(&idxs, &units, &max_spend)
+            .map_err(Error::from_reason)
+    }
+
+    #[napi(js_name = "finish_after_market")]
+    pub fn finish_after_market(&mut self) -> Result<Uint8Array> {
+        self.market_mut()?
+            .finish_after_market()
+            .map(Into::into)
+            .map_err(Error::from_reason)
+    }
+
     #[napi(js_name = "settle_compact_preview")]
     pub fn settle_compact_preview(&mut self, seeded_fills: bool) -> Result<Float64Array> {
         self.market_mut()?

@@ -2,7 +2,7 @@ import { getCorporateSectorsCollection } from "@/lib/db/collections/corporateSec
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import type { Db } from "mongodb";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
-import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type {
   CrisisDefinition,
   ForcedEventKind,
@@ -10,6 +10,7 @@ import type {
 } from "@/lib/crises/v2/types";
 import { logger } from "@/lib/observability/logger";
 import { FAILED_AUCTION_COUNT_FOR_CRISIS } from "@/lib/sovereignDefault/constants";
+import { triggerSystemNoConfidence } from "@/lib/sovereignDefault/political/triggerSystemNoConfidence";
 import { logWireEvent } from "@/lib/wireEvent";
 import { applyBankStress, MAX_PANIC_TURNS } from "./intents";
 
@@ -75,6 +76,24 @@ async function openSovereignDefaultPath(db: Db, scope: ForcedEventScope): Promis
   );
 }
 
+/**
+ * Opens a confidence vote in each parliamentary country with a sitting prime
+ * minister. Returns whether any vote opened.
+ */
+async function openConfidenceVotes(db: Db, scope: ForcedEventScope): Promise<boolean> {
+  let opened = false;
+  for (const id of scope.countryIds) {
+    const countryId = id as CountryId;
+    if (!COUNTRY_CONFIGS[countryId]) continue;
+    const result = await triggerSystemNoConfidence(db, countryId, scope.label, scope.turn);
+    opened ||= result.triggered;
+  }
+  return opened;
+}
+
+const CONFIDENCE_VOTE_HEADLINE = (label: string) =>
+  `The ${label.toLowerCase()} forces a confidence vote in the prime minister.`;
+
 const HEADLINES: Partial<Record<ForcedEventKind, (label: string) => string>> = {
   strike: (label) => `Workers walk out as the ${label.toLowerCase()} deepens.`,
   impeachmentMotion: (label) =>
@@ -87,8 +106,9 @@ const HEADLINES: Partial<Record<ForcedEventKind, (label: string) => string>> = {
  * Carries out the forced events a crisis fired this turn. State of emergency
  * lives on the instance and is handled by the turn itself; the rest reach into
  * the system that owns them: sector strikes, the sovereign default state
- * machine and the bank panic path. An impeachment motion needs a sitting
- * legislator to file it, so it is announced as pressure and left to them.
+ * machine, the bank panic path and the parliamentary confidence vote. Articles
+ * of impeachment need a sitting legislator to file them, so in a presidential
+ * country the motion is announced as pressure and left to them.
  * Each event is isolated so one failure leaves the rest.
  */
 export async function runForcedEvents(
@@ -104,6 +124,7 @@ export async function runForcedEvents(
       continue;
     }
     try {
+      let headlineFor = HEADLINES[threshold.event];
       switch (threshold.event) {
         case "strike":
           await startStrikes(db, scope);
@@ -114,10 +135,13 @@ export async function runForcedEvents(
         case "bankRun":
           await applyBankStress(db, MAX_PANIC_TURNS, [...scope.countryIds]);
           break;
+        case "impeachmentMotion":
+          if (await openConfidenceVotes(db, scope)) headlineFor = CONFIDENCE_VOTE_HEADLINE;
+          break;
         default:
           break;
       }
-      const headline = HEADLINES[threshold.event]?.(scope.label);
+      const headline = headlineFor?.(scope.label);
       if (headline) {
         await logWireEvent("crisis_outcome", headline, { href: `/world/crises/${scope.crisisId}` });
       }

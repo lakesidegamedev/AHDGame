@@ -378,6 +378,13 @@ export function deriveLedgerEntry(
       tx.type === "bank_prop_trade_sell")
   )
     return null;
+  // A bank's own bonds pay into the same vault, never the company's liquid capital.
+  if (
+    tx.meta?.bankPropBook === true &&
+    tx.subjectType === "corporation" &&
+    (tx.type === "bond_coupon" || tx.type === "bond_maturity" || tx.type === "bond_buyback")
+  )
+    return null;
   const anchor = tx.anchorAmount;
   // No anchor value → not derivable in ₳ terms; skip rather than guess a rate
   // (deriving anchor from the live FX table causes historical drift - plan §5).

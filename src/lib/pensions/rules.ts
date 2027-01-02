@@ -277,9 +277,9 @@ export function pensionBenefitPayment(params: {
  * How much cash a scheme may put into index funds this turn. The tighter
  * constraint wins:
  *
- * 1. Keep `PENSION_LIQUIDITY_BUFFER_TURNS` turns of benefits in cash. Fund
- *    units have no redemption path, so anything invested is unavailable to
- *    pensioners and would manufacture the pro-rata cut rather than reveal it.
+ * 1. Keep `PENSION_LIQUIDITY_BUFFER_TURNS` turns of benefits in cash. Selling
+ *    fund units is limited by the fund's own cash, so benefits about to fall
+ *    due should not depend on a sale.
  * 2. Never invest more than `1 - PENSION_CASH_FLOOR_FRACTION` of cash, so a
  *    scheme with no pensioners yet does not go fully illiquid before its
  *    first one appears.

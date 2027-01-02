@@ -354,6 +354,8 @@ export type ScriptedWarStake = "offensive_coalition" | "discretionary";
 export const WAR_ENTRY_THRESHOLD = 0.65;
 /** No government below this approval takes its country into a war. */
 export const WAR_ENTRY_MIN_APPROVAL = 40;
+/** Score lost when the enemy has a full nuclear deterrent. */
+const NUCLEAR_ENEMY_CAUTION = 0.2;
 
 /**
  * Whether a background country answers a bloc's call to join a war it is not
@@ -369,6 +371,8 @@ export function decideWarEntry(input: {
   intensity: number;
   /** The side to join already includes one of its partners. */
   partnerOnSide: boolean;
+  /** Strongest nuclear deterrence score among the countries to be fought, 0 to 100. */
+  enemyDeterrence?: number;
 }): { join: boolean; score: number; reason: string } {
   if (input.approval < WAR_ENTRY_MIN_APPROVAL) {
     return {
@@ -383,11 +387,19 @@ export function decideWarEntry(input: {
       (input.approval - 50) / 200 +
       (input.partnerOnSide ? 0.1 : 0) -
       (input.stake === "offensive_coalition" ? 0.2 : 0) -
-      Math.max(0, Math.min(100, input.intensity)) / 500
+      Math.max(0, Math.min(100, input.intensity)) / 500 -
+      NUCLEAR_ENEMY_CAUTION * (Math.max(0, Math.min(100, input.enemyDeterrence ?? 0)) / 100)
   );
   return score >= WAR_ENTRY_THRESHOLD
     ? { join: true, score, reason: "the government answered the call" }
-    : { join: false, score, reason: "the government declined the call" };
+    : {
+        join: false,
+        score,
+        reason:
+          (input.enemyDeterrence ?? 0) >= 50
+            ? "the government will not fight a nuclear power"
+            : "the government declined the call",
+      };
 }
 
 // ─── Living conflicts ─────────────────────────────────────────────────────────

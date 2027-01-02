@@ -204,7 +204,9 @@ function readDocument(
         value = bytes[offset++] === 1;
         break;
       case Type.date:
-        value = new Date(Number(bytes.readBigInt64LE(offset)));
+        value = new Date(
+          view.getUint32(offset, true) + view.getInt32(offset + 4, true) * 4294967296
+        );
         offset += 8;
         break;
       case Type.null:
@@ -234,9 +236,14 @@ function createBatchDecoder<T extends ProjectedSnapshot | Corporation>(
   tech?: TechLists
 ): (rows: (Uint8Array | T)[]) => T[] {
   return (rows) => {
-    if (rows.every((row): row is T => !(row instanceof Uint8Array))) return rows;
-    const out = new Array<T>(rows.length);
-    for (let i = 0; i < rows.length; i++) {
+    const count = rows.length;
+    if (count === 0) return rows as T[];
+    let firstRaw = 0;
+    while (firstRaw < count && !(rows[firstRaw] instanceof Uint8Array)) firstRaw++;
+    if (firstRaw === count) return rows as T[];
+    const out = new Array<T>(count);
+    for (let i = 0; i < firstRaw; i++) out[i] = rows[i] as T;
+    for (let i = firstRaw; i < count; i++) {
       const row = rows[i]!;
       if (!(row instanceof Uint8Array)) {
         out[i] = row;

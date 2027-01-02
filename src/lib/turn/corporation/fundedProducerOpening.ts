@@ -8,6 +8,7 @@ import type { ProducerOpeningMarker } from "@/lib/market/producerMarket/liveMode
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEconomyTurns";
 import type { CorporationLookups } from "./types";
+import { buildBudgetCurrencyByCountry } from "./producerPhysicalHelpers";
 import { sectorIdHex } from "./sectorTurnSharedCache";
 
 /**
@@ -69,6 +70,7 @@ export function liveCarry(
   worldEpoch: string,
   openingTurn: number
 ): ShadowCarryState {
+  let budgetCurrencyByCountry: Map<string, CurrencyCode> | undefined;
   const valueAddedByCountry: Record<string, number> = {};
   for (const corp of lookups.corporations)
     for (const sector of lookups.sectorsByCorp.get(sectorIdHex(corp._id)) ?? []) {
@@ -78,12 +80,7 @@ export function liveCarry(
       if (r && r.worldEpoch === worldEpoch && r.turn === openingTurn)
         va = r.revenue - r.inputsConsumed;
       else {
-        const budgetCurrencyByCountry = new Map<string, CurrencyCode>();
-        for (const b of lookups.federalBudgets ?? []) {
-          if (b.countryId && b.currencyCode) {
-            budgetCurrencyByCountry.set(String(b.countryId), b.currencyCode as CurrencyCode);
-          }
-        }
+        budgetCurrencyByCountry ??= buildBudgetCurrencyByCountry(lookups.federalBudgets);
         const hostCurrency = resolveSectorHostCurrencyCode(sector, corp, {
           preset: lookups.preset,
           budgetCurrencyByCountry,

@@ -156,6 +156,24 @@
         "indexedSummary": "Prezzo di mercato {percent}"
       }
     },
+    "subsidiaryAutoFund": {
+      "title": "Finanziamento automatico",
+      "intro": "Invia automaticamente denaro a questa filiale una volta per turno, direttamente dalla cassa della capogruppo.",
+      "enable": "Attiva il finanziamento automatico",
+      "modeLabel": "Importo",
+      "fixedMode": "Importo fisso per turno",
+      "profitShareMode": "Quota dei profitti della capogruppo",
+      "fixedAmountLabel": "Importo per turno (valuta della capogruppo)",
+      "profitShareLabel": "Quota dei profitti (%)",
+      "profitHint": "Basata sull'utile netto della capogruppo nel turno.",
+      "keepOutOfDebtLabel": "Evita il debito",
+      "keepOutOfDebtHint": "Integra anche la cassa della filiale quando un turno si chiude in negativo.",
+      "save": "Salva la regola",
+      "saving": "Salvataggio...",
+      "saveFailed": "Salvataggio non riuscito. Riprova.",
+      "lastApplied": "Ultimo versamento automatico: turno {turn}",
+      "neverApplied": "Nessun versamento automatico finora. La regola si applica per la prima volta alla fine del prossimo turno."
+    },
     "sectorInvestment": {
       "expandLabour": {
         "title": "Lavori e lavoratori",
@@ -1798,6 +1816,7 @@
       "summaryGovernance": "Governance",
       "summaryEffShort": "Eff. {score}/100",
       "summaryReputation": "Reputazione {score}/100",
+      "summaryScandals": "{count, plural, one {# scandalo recente} other {# scandali recenti}}",
       "summaryAudit": "Revisione",
       "summaryFindingsNone": "Nessun rilievo",
       "summaryFindings": "{count, plural, one {# rilievo} other {# rilievi}}",

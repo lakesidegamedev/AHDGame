@@ -542,6 +542,7 @@ export function settleCorporationAccounts(
     domesticIncomeByOperatingState: context.domesticIncomeByOperatingState,
     foreignIncomeByOperatingState: context.foreignIncomeByOperatingState,
     growthInvestmentByOperatingState: context.growthInvestmentByOperatingState,
+    monopolyChargeByCountry: context.monopolyChargeByCountry,
     totalRevenueGenerated: context.totalRevenueGenerated,
     totalIncomeGenerated: context.totalIncomeGenerated,
     sectorsProcessed: context.sectorsProcessed,

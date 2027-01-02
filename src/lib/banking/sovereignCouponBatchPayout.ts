@@ -42,6 +42,26 @@ import {
   type CouponCashWitnessContext,
 } from "@/lib/banking/fundedCouponPayeeWitness";
 
+function filterValueKey(value: unknown): string {
+  if (value === null) return "n";
+  if (value === undefined) return "u";
+  if (typeof value === "object" && value !== null && "$exists" in value) {
+    return `e${(value as { $exists?: unknown }).$exists ? 1 : 0}`;
+  }
+  const text = String(value);
+  return `s${text.length}:${text}`;
+}
+
+function corporateGuardKey(filter: Record<string, unknown> | undefined): string {
+  if (!filter) return "";
+  const liquid = "liquidCurrencyCode" in filter ? filterValueKey(filter.liquidCurrencyCode) : "";
+  const country = "countryId" in filter ? filterValueKey(filter.countryId) : "";
+  const status = "bankCharter.status" in filter ? filterValueKey(filter["bankCharter.status"]) : "";
+  const currency =
+    "bankCharter.currency" in filter ? filterValueKey(filter["bankCharter.currency"]) : "";
+  return `${liquid}|${country}|${status}|${currency}`;
+}
+
 export function isDuplicateKeyError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const { code, writeErrors } = error as { code?: unknown; writeErrors?: unknown };
@@ -99,7 +119,7 @@ function batchPayoutTransition(
       if (leg.kind !== "credit" || !leg.valuation) continue;
       // A corporate credit's guard is part of its target: two claims frozen
       // under different payee currency guards keep separate legs.
-      const guard = leg.collection === "corporations" ? `|${JSON.stringify(leg.filter)}` : "";
+      const guard = leg.collection === "corporations" ? `|${corporateGuardKey(leg.filter)}` : "";
       const target = `${leg.collection}|${String((leg.filter as { _id?: unknown })._id)}|${leg.path}|${leg.valuation.currencyCode}${guard}`;
       const row = credits.get(target) ?? {
         leg,

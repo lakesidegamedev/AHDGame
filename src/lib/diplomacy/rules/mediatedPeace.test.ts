@@ -70,4 +70,11 @@ describe("peaceWillingness", () => {
     const tired = { ...fresh, exhaustion: -8 };
     expect(peaceWillingness({ ...tired, paysGdpShare: 0.1 })).toBeLessThan(peaceWillingness(tired));
   });
+
+  it("is readier to stop against a stronger nuclear arsenal, and only the gap counts", () => {
+    expect(peaceWillingness({ ...fresh, enemyDeterrence: 100 })).toBe(peaceWillingness(fresh) + 15);
+    expect(peaceWillingness({ ...fresh, enemyDeterrence: 80, ownDeterrence: 80 })).toBe(
+      peaceWillingness(fresh)
+    );
+  });
 });

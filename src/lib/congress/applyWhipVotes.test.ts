@@ -75,6 +75,12 @@ function createCollectionMap() {
     bills: {
       updateOne: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
     },
+    unionEndorsements: {
+      find: vi.fn(() => ({ toArray: async (): Promise<unknown[]> => [] })),
+    },
+    unions: {
+      find: vi.fn(() => ({ toArray: async (): Promise<unknown[]> => [] })),
+    },
     stateBills: {
       updateOne: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
     },
