@@ -75,3 +75,17 @@ export function buildInputReceipt(args: {
   }
   return receipt;
 }
+
+/**
+ * A plant held back by one input orders less of every other one. When enough of
+ * another input was on sale for the full run, it is not short: its need falls to
+ * what the run used, and nothing is missing. An input that did not cover even
+ * that run keeps its shortage.
+ */
+export function needOnlyForRun(receipt: InputReceipt, runUnits: number): void {
+  const used = Math.max(0, runUnits);
+  if (receipt.arrivedUnits < used - 1e-6 * Math.max(1, used)) return;
+  receipt.neededUnits = used;
+  receipt.missingUnits = 0;
+  delete receipt.blocker;
+}
