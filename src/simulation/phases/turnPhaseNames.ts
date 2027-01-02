@@ -40,6 +40,7 @@ export const BASE_TURN_PHASE_NAMES = [
   "nationalPartyElections",
   "nationalCommitteeElections",
   "partyActionGeneration",
+  "nppCaretakerPartyChairs",
   "expireCharters",
   "emptyPartyCleanup",
   "coalitionDisbandVotes",
