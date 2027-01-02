@@ -77,9 +77,11 @@ describe("every law level proves its effect", () => {
         `${profile.familyId} primaryResponse is not strictly monotonic`
       ).toBe(true);
       for (const [metricId, linked] of Object.entries(profile.linkedResponses ?? {})) {
-        const linkedSteps = linked.slice(1).map((v, i) => v - linked[i]!);
+        const values: readonly number[] = Array.isArray(linked) ? linked : [];
+        expect(values.length).toBe(profile.primaryResponse.length);
+        const linkedSteps = values.slice(1).map((v: number, i: number) => v - values[i]!);
         expect(
-          linkedSteps.every((d) => d > 0) || linkedSteps.every((d) => d < 0),
+          linkedSteps.every((d: number) => d > 0) || linkedSteps.every((d: number) => d < 0),
           `${profile.familyId} linkedResponses[${metricId}] is not strictly monotonic`
         ).toBe(true);
       }
