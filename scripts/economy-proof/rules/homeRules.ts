@@ -35,24 +35,21 @@ export function homeLines(without: readonly HomeTurn[], withIt: readonly HomeTur
     .map((country) => ({ country, by: moments.map((at) => change(country, at)) }))
     .filter(({ by }) => by.some((value) => Math.abs(value) >= WORTH_A_LINE))
     .sort((a, b) => Math.abs(b.by[b.by.length - 1]) - Math.abs(a.by[a.by.length - 1]));
+  const fillOf = ({ asked, got }: { asked: number; got: number }) => (asked > 0 ? got / asked : 0);
+  // Big countries win any list of units, so goods rank by how many orders start or stop being filled.
   const goods = Object.entries(without[last].homes)
     .flatMap(([country, rows]) =>
       Object.entries(rows).map(([good, before]) => {
         const after = withIt[last].homes[country]?.[good] ?? { asked: 0, got: 0 };
-        const worth = (after.got - before.got) * (without[last].prices[good] ?? 0);
-        return { country, good, before, after, worth };
+        return { country, good, before, after, moved: fillOf(after) - fillOf(before) };
       })
     )
-    .filter(
-      ({ before, after }) =>
-        Math.abs(after.got - before.got) >= 2 * WORTH_A_LINE * Math.max(before.got, after.got, 1)
-    )
-    .sort((a, b) => Math.abs(b.worth) - Math.abs(a.worth))
+    .filter(({ moved }) => Math.abs(moved) >= 2 * WORTH_A_LINE)
+    .sort((a, b) => Math.abs(b.moved) - Math.abs(a.moved))
     .slice(0, SHOWN);
   if (countries.length === 0 && goods.length === 0)
     return ["## Families by country", "", "No country's families get noticeably more or less."];
-  const filled = ({ asked, got }: { asked: number; got: number }) =>
-    share(asked > 0 ? got / asked : 0);
+  const filled = (row: { asked: number; got: number }) => share(fillOf(row));
   return [
     "## Families by country",
     "",
@@ -70,7 +67,7 @@ export function homeLines(without: readonly HomeTurn[], withIt: readonly HomeTur
     ...(goods.length > 0
       ? [
           "",
-          `| Biggest moves after ${turns} turns | Units without | Units with | Orders filled |`,
+          `| Easier or harder to get after ${turns} turns | Units without | Units with | Orders filled |`,
           "| --- | --- | --- | --- |",
           ...goods.map(
             ({ country, good, before, after }) =>

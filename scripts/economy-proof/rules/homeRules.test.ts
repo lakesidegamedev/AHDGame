@@ -17,6 +17,16 @@ describe("families by country", () => {
     expect(text).not.toContain("US");
   });
 
+  it("does not let a big country crowd out a small one", () => {
+    const big = (got: number): HomeTurn => {
+      const one = turn(got === 900 ? 5 : 25);
+      return { ...one, homes: { ...one.homes, US: { food: { asked: got, got } } } };
+    };
+    const text = homeLines([big(900)], [big(999)]).join("\n");
+    expect(text).toContain("| CA food |");
+    expect(text).not.toContain("| US food |");
+  });
+
   it("does not read a dearer good as more of it", () => {
     expect(homeLines([turn(5)], [turn(5, 20)]).join("\n")).toContain("No country's families");
   });

@@ -115,7 +115,8 @@ export async function changeForecast(input: unknown, say: (message: string) => v
       keepForecast(
         { world: spec.world, from: before.stamp.id, current, proposed, config },
         effects,
-        real
+        real,
+        { without: without.map((step) => step.homes), withIt: withIt.map((step) => step.homes) }
       );
     const marked = markedChanges();
     const history = marked.map((one) => one.calls);
