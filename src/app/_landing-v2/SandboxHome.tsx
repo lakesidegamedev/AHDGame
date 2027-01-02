@@ -49,7 +49,7 @@ import {
   LANDING_TRAY_LINKS,
 } from "@/lib/landing/publicLinks";
 import type { GovernmentType } from "@/lib/constants/countriesCore";
-import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
+import { isRpMode, type RegionMode } from "@/lib/world/rp/rpModeManifest";
 import type { EraNation, EraTileKey } from "@/components/landing/eraThemes";
 import type { DiscordInviteStats } from "@/lib/discord/inviteStats";
 
@@ -470,6 +470,7 @@ export function SandboxHome({
                   text={eraConfig.heroHeadline}
                   year={eraConfig.year}
                   currentYear={currentYear}
+                  rpWorldMark={eraConfig.id === "2027" && isRpMode(regionMode)}
                 />
                 <p className="mt-5 max-w-lg text-body-lg leading-relaxed text-white/70 sm:text-body-lg">
                   {eraConfig.heroDek}

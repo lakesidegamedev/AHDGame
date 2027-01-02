@@ -181,7 +181,8 @@ import { seedMacroCountries } from "@/lib/world/macro";
 
 import { isEasternBlocEra } from "@/lib/seeds/presetSelector";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
-import { isRpBackgroundCountry } from "@/lib/world/rp/rpModeManifest";
+import { isRpBackgroundCountry, isRpMode } from "@/lib/world/rp/rpModeManifest";
+import { remapCountrySeatsForRp } from "@/lib/world/rp/rpHistoricalSeats";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -724,7 +725,14 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
           countryId,
         });
         if (existingExecutive === 0) {
-          const execResult = await seedFromSeats(db, seats);
+          const cid = countryId as CountryId;
+          const mappedSeats = isRpMode(regionMode) ? remapCountrySeatsForRp(cid, seats) : seats;
+          if (mappedSeats.length === 0) continue;
+          const overrides = new Map(mappedSeats.map((s) => [s, cid]));
+          const execResult = await seedFromSeats(db, mappedSeats, "winners", {
+            regionMode,
+            seatCountryOverrides: overrides,
+          });
           log(
             `Seeded ${countryId} national executive: ${execResult.officialsCreated} officials, ${execResult.nppsCreated} NPPs`
           );
@@ -865,7 +873,15 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
           countryId: spec.countryId,
         });
         if (existingExec === 0) {
-          const execResult = await seedFromSeats(db, seats);
+          const mappedSeats = isRpMode(regionMode)
+            ? remapCountrySeatsForRp(spec.countryId, seats)
+            : seats;
+          if (mappedSeats.length === 0) continue;
+          const overrides = new Map(mappedSeats.map((s) => [s, spec.countryId]));
+          const execResult = await seedFromSeats(db, mappedSeats, "winners", {
+            regionMode,
+            seatCountryOverrides: overrides,
+          });
           log(
             `Seeded ${spec.countryId} executive: ${execResult.officialsCreated} officials, ${execResult.nppsCreated} NPPs`
           );

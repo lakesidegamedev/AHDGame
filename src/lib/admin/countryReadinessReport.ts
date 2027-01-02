@@ -1,3 +1,4 @@
+import { isRpMode, rpRegionsForCountry, type RegionMode } from "@/lib/world/rp/rpModeManifest";
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import {
@@ -72,13 +73,27 @@ async function sumSeats(
 export async function buildCountryReadinessReport(
   db: Db,
   countryId: CountryId,
-  preset?: string
+  preset?: string,
+  regionMode?: RegionMode
 ): Promise<CountryReadinessReport | null> {
   const resolvedPreset = preset ?? (await readPreset(db));
-  const expect = resolvedPreset
+  const fullMap = resolvedPreset
     ? getReadinessExpectations(countryId, resolvedPreset)
     : COUNTRY_READINESS_EXPECTATIONS[countryId];
-  if (!expect) return null;
+  if (!fullMap) return null;
+  const condensed = isRpMode(regionMode) ? rpRegionsForCountry(countryId).length : 0;
+  // One row per region, so these shrink with the condensed RP map.
+  const expect =
+    condensed > 0
+      ? {
+          ...fullMap,
+          regionCount: condensed,
+          demographicsCount: condensed,
+          stateMetricsCount: condensed,
+          stateMetricsFilter: { countryId },
+          statePartyOrgMin: Math.min(fullMap.statePartyOrgMin, fullMap.partyMin * condensed),
+        }
+      : fullMap;
 
   const checks: ReadinessCheck[] = [];
 

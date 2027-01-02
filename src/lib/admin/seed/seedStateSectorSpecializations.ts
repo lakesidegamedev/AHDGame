@@ -8,6 +8,7 @@ import {
 import { JP_SECTOR_SPECIALIZATION } from "@/lib/countries/jp/economy";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { statesCollection } from "@/lib/db/repositories/states";
+import { isRpRegionId } from "@/lib/world/rp/rpModeManifest";
 
 const US_OVERRIDES: Record<string, StateSectorSpecialization> = {
   AL: { primary: "manufacturing", secondary: "defense" },
@@ -350,7 +351,18 @@ export async function seedStateSectorSpecializations(
   log: (msg: string) => void
 ) {
   if (reset) {
-    await statesCollection(db).updateMany({}, { $unset: { sectorSpecializations: "" } });
+    // Preserve GDP-weighted specializations that applyRpRegionRollup computed for macro-regions.
+    const rpRegionIds = (
+      await statesCollection(db)
+        .find({}, { projection: { _id: 1 } })
+        .toArray()
+    )
+      .map((s) => String(s._id))
+      .filter((id) => isRpRegionId(id));
+    await statesCollection(db).updateMany(
+      rpRegionIds.length > 0 ? { _id: { $nin: rpRegionIds } } : {},
+      { $unset: { sectorSpecializations: "" } }
+    );
   }
 
   const states = await statesCollection(db).find({}).toArray();
@@ -360,23 +372,32 @@ export async function seedStateSectorSpecializations(
   }
 
   const now = new Date();
-  const ops = states.map((state) => {
-    const specialization = inferStateSectorSpecialization(state);
-    return {
-      updateOne: {
-        filter: { _id: state._id },
-        update: {
-          $set: {
-            "sectorSpecializations.primary": specialization.primary,
-            "sectorSpecializations.secondary": specialization.secondary,
-            "sectorSpecializations.updatedAt": now,
+  const ops = states
+    .filter(
+      (state) =>
+        !(
+          isRpRegionId(String(state._id)) &&
+          state.sectorSpecializations?.primary &&
+          state.sectorSpecializations?.secondary
+        )
+    )
+    .map((state) => {
+      const specialization = inferStateSectorSpecialization(state);
+      return {
+        updateOne: {
+          filter: { _id: state._id },
+          update: {
+            $set: {
+              "sectorSpecializations.primary": specialization.primary,
+              "sectorSpecializations.secondary": specialization.secondary,
+              "sectorSpecializations.updatedAt": now,
+            },
           },
         },
-      },
-    };
-  });
+      };
+    });
 
-  await statesCollection(db).bulkWrite(ops);
+  if (ops.length > 0) await statesCollection(db).bulkWrite(ops);
 
   const byPrimary = new Map<OperatingSectorType, number>();
   for (const state of states) {
