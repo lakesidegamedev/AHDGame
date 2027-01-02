@@ -87,6 +87,14 @@ describe("deriveLedgerEntry (Phase 1 shim)", () => {
       deriveLedgerEntry(tx({ type, subjectType: "corporation", meta: { bankVaultMovement: true } }))
     ).toBeNull()
   );
+  it.each(["bond_coupon", "bond_maturity", "bond_buyback"] as const)(
+    "keeps a bank's own %s out of the company's liquid capital",
+    (type) => {
+      const row = tx({ type, subjectType: "corporation" });
+      expect(deriveLedgerEntry(row)).not.toBeNull();
+      expect(deriveLedgerEntry({ ...row, meta: { bankPropBook: true } })).toBeNull();
+    }
+  );
   it("does not let the vault marker suppress unrelated corporate cash", () => {
     expect(
       deriveLedgerEntry(
