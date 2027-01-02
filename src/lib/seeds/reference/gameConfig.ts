@@ -83,9 +83,6 @@ export const gameConfig: GameConfig = {
   marketGuardEnabled: true,
   // Era-derived: bootstrapGameWorld overwrites this from the preset.
   commandEconomyEnabled: true,
-  // Superseded by householdConsumptionEnabled; enabling both double-counts
-  // consumer demand.
-  demographicsDemandEnabled: false,
   // Shadow double-entry ledger: observe-only reconciliation, never changes a
   // balance.
   ledgerShadow: true,

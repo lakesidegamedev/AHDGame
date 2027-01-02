@@ -98,7 +98,6 @@ describe("classifyInterruptedPhases", () => {
       "fundGeneration",
       "actionRefresh",
       "nppCorporateAttacks",
-      "offTypeHandover",
       "unionsTurn",
       "nppUnionBehavior",
       "decolonization",

@@ -1,9 +1,4 @@
-import {
-  COMMODITY_TYPES,
-  EXTRACTABLE_RESOURCES,
-  type CommodityType,
-  type ExtractableResource,
-} from "./commoditiesCore";
+import type { CommodityType, ExtractableResource } from "./commoditiesCore";
 import type { OperatingSectorType } from "./corporations";
 import type { CountryId } from "./countries";
 
@@ -175,27 +170,6 @@ export const COMMODITY_STABILIZER: Record<CommodityType, number> = {
   consumer_goods: 20000,
 };
 
-/**
- * Commodities income demographics demand as end consumers: every commodity
- * except raw extractables (`EXTRACTABLE_RESOURCES`).
- */
-export const DEMOGRAPHIC_CONSUMER_COMMODITIES: readonly CommodityType[] = COMMODITY_TYPES.filter(
-  (c) => !(EXTRACTABLE_RESOURCES as readonly string[]).includes(c)
-);
-
-/**
- * Demographic consumer demand model (`demographicsDemandEnabled`). Per state,
- * per non-extractable commodity, demand is uplifted as a bounded fraction of
- * that commodity's EXISTING per-state demand:
- *
- *   demandUnits += existingDemand × DEMOGRAPHIC_UPLIFT_PCT × wealthMult
- *
- * Proportional-to-existing preserves real consumption patterns; a flat
- * per-capita rate would swamp small categories. Scales with population and
- * GDP, and `wealthMult` (GDP per capita) makes richer states consume more.
- * Bounded so it never shocks a shortage-prone market.
- */
-export const DEMOGRAPHIC_UPLIFT_PCT = 0.1;
 /** GDP-per-capita that reads as "par" wealth (wealthMult ≈ 1). */
 export const DEMOGRAPHIC_GDP_PER_CAPITA_REF = 0.03;
 /** Bounds on the wealth multiplier so extremes don't distort demand. */

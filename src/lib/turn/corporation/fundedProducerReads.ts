@@ -26,8 +26,7 @@ import {
 } from "@/lib/market/producerMarket/wideEconomyRules";
 import { writeFundedTurnBatches } from "./settleFundedProducerTurn";
 import { loadBackgroundTraders } from "./backgroundTraders";
-import { producerWalletId } from "./producerMarketPhase";
-import { readProducerOpeningTurn, readPublicCarryIn } from "./fundedProducerOpening";
+import { readProducerOpeningTurn } from "./fundedProducerOpening";
 import { loadTreasuryFundingBudgets } from "./fundedTreasuryBudgets";
 import { prefetchPublicTransitReads } from "./publicTransitDemand";
 import type { ProducerPhysicalEnv } from "./producerPhysicalPreparation";
@@ -55,7 +54,6 @@ export function fundedProducerReadBasis({
 
 type FundedReadStages = Pick<
   ProducerPhysicalEnv,
-  | "publicCarryShare"
   | "householdIncomeFloor"
   | "householdSpendingPowerStage"
   | "demandScaleRampStage"
@@ -211,24 +209,6 @@ export function prepareFundedProducerReads(
         rates,
       })
     ),
-    publicCarryIn:
-      (input.env.publicCarryShare ?? 0) > 0
-        ? Promise.all([opening, basis]).then(([openingTurn, { countryCurrency, rateOf }]) =>
-            readPublicCarryIn(
-              db,
-              worldEpoch,
-              openingTurn,
-              [...countryCurrency.keys()],
-              (countryId) =>
-                producerWalletId(worldEpoch, {
-                  kind: "publicBuyer",
-                  countryId,
-                  currency: countryCurrency.get(countryId)!,
-                }),
-              (countryId) => rateOf(countryCurrency.get(countryId))
-            )
-          )
-        : Promise.resolve(undefined),
     lastOutcome: opening.then((openingTurn) =>
       producerMarketOutcomesCollection<{
         _id: string;
