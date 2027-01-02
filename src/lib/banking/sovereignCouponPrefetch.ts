@@ -45,6 +45,21 @@ export interface SovereignCouponClaimRecord {
 
 export const OPEN_CLAIM = { settledTurn: { $exists: false } };
 
+export const SOVEREIGN_COUPON_CLAIMS_DUE_AMOUNT_INDEX = {
+  collection: "sovereignCouponClaims",
+  keys: {
+    budgetId: 1,
+    settledTurn: 1,
+    "claim.dueTurn": 1,
+    order: 1,
+    "claim.amountLocal": 1,
+  },
+  options: {
+    name: "sovereignCouponClaims_budget_settled_due_amount",
+    background: true,
+  },
+} as const;
+
 export let claimIndexReady: Promise<unknown> | null = null;
 
 /** The claim store, with its indexes ensured once per process. */
@@ -61,6 +76,12 @@ export function sovereignCouponClaimStore(db: Db) {
     store.createIndex(
       { budgetId: 1, settledTurn: 1, "claim.dueTurn": 1, order: 1 },
       { name: "sovereignCouponClaims_budget_settled_due", background: true }
+    ),
+    // ESR index for capped open-claim loads: keeps dueTurn/order order while
+    // filtering claim.amountLocal in the index without fetching skipped rows.
+    store.createIndex(
+      SOVEREIGN_COUPON_CLAIMS_DUE_AMOUNT_INDEX.keys,
+      SOVEREIGN_COUPON_CLAIMS_DUE_AMOUNT_INDEX.options
     ),
     // The cash bound is the predicate that decides which claims a pass can act
     // on at all. In the index it is one range per budget instead of a fetch of

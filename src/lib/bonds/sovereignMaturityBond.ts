@@ -214,11 +214,20 @@ export async function settleSovereignBondMaturityBond(
     ledgerShadow: true,
   });
   if (newClaims.length > 0 && countryPrefetch) {
-    countryPrefetch.budget = undefined;
-    countryPrefetch.cashStale = true;
-    countryPrefetch.resetCash = undefined;
-    countryPrefetch.banksById = undefined;
-    countryPrefetch.prefetchedClaimIds = undefined;
+    // Only newly pushed claims change the book; cash and existing escrows stay valid.
+    if (countryPrefetch.budget) {
+      const existing = countryPrefetch.budget.bankSovereignClaims ?? [];
+      const existingIds = new Set(existing.map((c) => c.id));
+      const appended = newClaims.filter((c) => !existingIds.has(c.id));
+      if (appended.length > 0) {
+        countryPrefetch.budget = {
+          ...countryPrefetch.budget,
+          bankSovereignClaims: [...existing, ...appended],
+        };
+      }
+    } else if (countryPrefetch.budget === null) {
+      countryPrefetch.budget = undefined;
+    }
   }
   const bondIdHex = bond._id.toHexString();
   const resetTarget =
@@ -228,7 +237,24 @@ export async function settleSovereignBondMaturityBond(
       : (await loadResetTreasuryCashTargets(db, [countryId])).get(countryId));
   if (newClaims.length > 0 || bankUnits > 0 || budgetsWithBankClaims.has(budgetId)) {
     const claimId = `sovereign-maturity:${bondIdHex}:${bond.maturityTurn}`;
-    if (!(await recoverBankSovereignRefundingReceipts(db, claimId))) return null;
+    const bankRefundingPrefix = `sovereign-refunding:${claimId}:bank:`;
+    const prefetchedUnfinished = input.maturityWave?.unfinishedReceiptsByClaim.get(claimId);
+    if (
+      !(await recoverBankSovereignRefundingReceipts(
+        db,
+        claimId,
+        input.maturityWave ? (prefetchedUnfinished ?? []) : undefined
+      ))
+    )
+      return null;
+    if (prefetchedUnfinished?.some((row) => row._id.startsWith(bankRefundingPrefix))) {
+      const remaining = prefetchedUnfinished.filter(
+        (row) => !row._id.startsWith(bankRefundingPrefix)
+      );
+      if (remaining.length > 0)
+        input.maturityWave!.unfinishedReceiptsByClaim.set(claimId, remaining);
+      else input.maturityWave!.unfinishedReceiptsByClaim.delete(claimId);
+    }
     let budgetWithClaims: ClaimBudget | null;
     if (countryPrefetch && countryPrefetch.budget !== undefined) {
       budgetWithClaims = countryPrefetch.budget;
@@ -280,11 +306,23 @@ export async function settleSovereignBondMaturityBond(
       );
       const paidIds = new Set(paid?.paidClaimIds ?? []);
       if (countryPrefetch && (refinanced || paidIds.size > 0)) {
-        countryPrefetch.budget = undefined;
+        if (paidIds.size > 0 && countryPrefetch.budget) {
+          countryPrefetch.budget = {
+            ...countryPrefetch.budget,
+            bankSovereignClaims: (countryPrefetch.budget.bankSovereignClaims ?? []).filter(
+              (claim) => !paidIds.has(claim.id)
+            ),
+          };
+        }
         countryPrefetch.cashStale = true;
         countryPrefetch.resetCash = undefined;
-        countryPrefetch.banksById = undefined;
-        countryPrefetch.prefetchedClaimIds = undefined;
+        // If unpaid claims stayed in the book, a partial escrow funding may have moved them.
+        if (paidIds.size === book.length) {
+          for (const id of paidIds) countryPrefetch.prefetchedClaimIds?.delete(id);
+        } else {
+          countryPrefetch.banksById = undefined;
+          countryPrefetch.prefetchedClaimIds = undefined;
+        }
       }
       // A claim is only pulled once its payout landed, so the paid ids are
       // the same answer the old per-bond re-read of the whole book gave.
@@ -537,8 +575,7 @@ async function fundBankMaturityClaims(
     countryPrefetch.cashStale = false;
     countryPrefetch.resetCash = undefined;
     countryPrefetch.bondsById?.delete(bondIdHex);
-    countryPrefetch.banksById = undefined;
-    countryPrefetch.prefetchedClaimIds = undefined;
+    for (const claim of unfunded) countryPrefetch.prefetchedClaimIds?.delete(claim.id);
   }
   return refreshed;
 }
