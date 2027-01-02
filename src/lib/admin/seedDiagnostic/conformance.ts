@@ -477,7 +477,7 @@ export async function checkSectors(
   return checks;
 }
 
-/** Every seeded sector must open on a line its industry has. */
+/** Every seeded sector must open on a production line its industry actually defines. */
 async function checkProductionLines(db: Db): Promise<SeedDiagnosticCheck[]> {
   const lines = await corporateSectorsCollection(db)
     .aggregate<SeededLine>([

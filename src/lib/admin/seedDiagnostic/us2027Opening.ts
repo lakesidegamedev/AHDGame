@@ -271,7 +271,10 @@ export async function checkUS2027Opening(
     );
   }).length;
   assert("demographic-share-conservation", wrongShares === 0, wrongShares, 0);
-  if (districts.some((d) => d.holderParty === "DEM" || d.holderParty === "REP")) {
+  if (
+    !isRpMode(regionMode) &&
+    districts.some((d) => d.holderParty === "DEM" || d.holderParty === "REP")
+  ) {
     const expectedParties = openingHouseParties2027({
       districts: snapshot.house,
       delegations: US_HOUSE_2027_RESULT,
@@ -306,7 +309,7 @@ export async function checkUS2027Opening(
   const house = officials
     .filter((o) => o.officeType === "house")
     .reduce((sum, o) => sum + (o.seatsHeld ?? 1), 0);
-  // The condensed layout elects the House by large region and never reads these districts.
+  // The condensed layout elects the House by macro-region and never reads these districts.
   if (house && !isRpMode(regionMode))
     assert(
       "district-holders",

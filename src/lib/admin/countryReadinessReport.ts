@@ -82,7 +82,7 @@ export async function buildCountryReadinessReport(
     : COUNTRY_READINESS_EXPECTATIONS[countryId];
   if (!fullMap) return null;
   const condensed = isRpMode(regionMode) ? rpRegionsForCountry(countryId).length : 0;
-  // One row per region, so these shrink with the map.
+  // One row per region, so these shrink with the condensed RP map.
   const expect =
     condensed > 0
       ? {

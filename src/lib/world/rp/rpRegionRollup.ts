@@ -535,6 +535,22 @@ export function rollupPartyOrgForRp(
     grouped.set(key, list);
   }
 
+  // Total population of each macro-region across ALL authored member states
+  // so regional/minor parties absent from a state count as 0 instead of
+  // inflating their share across the entire macro-region.
+  const regionTotalPop = new Map<string, number>();
+  for (const def of defs) {
+    const memberPops =
+      def.members === "*"
+        ? Object.values(popByState)
+        : def.members.map((memberId) => popByState[memberId]);
+    const total = memberPops.reduce<number>(
+      (sum, pop) => sum + (typeof pop === "number" && Number.isFinite(pop) && pop > 0 ? pop : 0),
+      0
+    );
+    if (total > 0) regionTotalPop.set(def.id, total);
+  }
+
   const out: StatePartyOrg[] = [];
   for (const [key, items] of grouped) {
     const [stateId, partyId] = key.split("::");
@@ -542,6 +558,21 @@ export function rollupPartyOrgForRp(
       const pop = popByState[item.stateId];
       return Number.isFinite(pop) && pop > 0 ? pop : 1;
     });
+    const presentWeightSum = weights.reduce((sum, w) => sum + w, 0);
+    const fullRegionDenominator = Math.max(regionTotalPop.get(stateId) ?? 0, presentWeightSum);
+    const weightedOverFullRegion = (
+      getter: (item: StatePartyOrg) => number | undefined
+    ): number => {
+      if (fullRegionDenominator <= 0) return 0;
+      let weightedSum = 0;
+      for (let i = 0; i < items.length; i++) {
+        const value = getter(items[i]!);
+        if (typeof value === "number" && Number.isFinite(value)) {
+          weightedSum += value * weights[i]!;
+        }
+      }
+      return weightedSum / fullRegionDenominator;
+    };
     const hasRegistration = items.some((item) => typeof item.registration === "number");
     const hasRegShare = items.some((item) => typeof item.registrationShare === "number");
     const hasOrgUnits = items.some((item) => typeof item.organizationUnits === "number");
@@ -600,14 +631,7 @@ export function rollupPartyOrgForRp(
       ...(hasRegistration
         ? {
             registration: roundTo(
-              weightedAverage(
-                items
-                  .map((item, i) => ({ value: item.registration, weight: weights[i] }))
-                  .filter(
-                    (entry): entry is { value: number; weight: number } =>
-                      typeof entry.value === "number"
-                  )
-              ),
+              weightedOverFullRegion((item) => item.registration),
               3
             ),
           }
@@ -615,14 +639,7 @@ export function rollupPartyOrgForRp(
       ...(hasRegShare
         ? {
             registrationShare: roundTo(
-              weightedAverage(
-                items
-                  .map((item, i) => ({ value: item.registrationShare, weight: weights[i] }))
-                  .filter(
-                    (entry): entry is { value: number; weight: number } =>
-                      typeof entry.value === "number"
-                  )
-              ),
+              weightedOverFullRegion((item) => item.registrationShare),
               3
             ),
           }

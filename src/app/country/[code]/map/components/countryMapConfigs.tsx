@@ -921,6 +921,7 @@ export const COUNTRY_MAP_CONFIGS: Record<ParliamentaryMapCountryId, CountryMapCo
     })),
     regionListHeading: "All regions",
     headerSubtitle: `${cnRegions.length} regions · ${totalNpcSeats} NPC seats`,
+    formatSubtitle: (regions) => `${regions.length} regions · ${totalNpcSeats} NPC seats`,
     renderPaths: ({ regionData, onRegionClick, regionCodes, gameTime, mapProps, regionMode }) => (
       <RegionalGeoMap
         zoomable
