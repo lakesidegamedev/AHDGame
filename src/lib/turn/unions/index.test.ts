@@ -82,6 +82,7 @@ function mockDb({
   sectors = [],
   organizers = [],
   collectiveAgreements = [],
+  pensionSchemes = [],
   activeCharacterIds = [],
   totalUnionCount,
   seededCountryIds = ["US"],
@@ -91,6 +92,7 @@ function mockDb({
   sectors?: CorporateSector[];
   organizers?: { unionId: ObjectId; characterId: ObjectId; strength: number }[];
   collectiveAgreements?: Array<Record<string, unknown>>;
+  pensionSchemes?: { unionId: ObjectId; lastBenefitCutFraction: number }[];
   /** Character _ids (as strings) considered ACTIVE (lastActivity = now). Any owner not listed here has no user doc at all (skipped, not vacated) unless overridden via `inactiveCharacterIds`. */
   activeCharacterIds?: string[];
   /** countDocuments result for the safety-net check. Defaults to a COMPLETE roster (`seededCountryIds.length * OPERATING_SECTOR_TYPES.length`) so the incomplete-roster backfill does not fire unless a test asks for it. */
@@ -145,6 +147,9 @@ function mockDb({
       }
       if (name === "collectiveAgreements") {
         return { find: () => ({ toArray: () => Promise.resolve(collectiveAgreements) }) };
+      }
+      if (name === "pensionSchemes") {
+        return { find: () => ({ toArray: () => Promise.resolve(pensionSchemes) }) };
       }
       if (name === "states") {
         return { distinct: vi.fn().mockResolvedValue(seededCountryIds) };
@@ -596,6 +601,18 @@ describe("processUnionsTurn", () => {
       trendApproval(55, plainTarget),
       6
     );
+  });
+
+  it("pulls approval down when the union's pension scheme cut its benefits", async () => {
+    const union = makeUnion({ duesPerWorkerAnnual: 0, activeServices: [], approval: 55 });
+    const { db, unionsBulkWrite } = mockDb({
+      unions: [union],
+      sectors: [makeSector(union._id, { workers: 100, unionization: 50, wagePerWorker: 10 })],
+      activeCharacterIds: [union.ownerId!.toString()],
+      pensionSchemes: [{ unionId: union._id, lastBenefitCutFraction: 1 }],
+    });
+    await processUnionsTurn(db);
+    expect(unionsBulkWrite.mock.calls[0][0][0].updateOne.update.$set.approval).toBe(53.5);
   });
 
   it("applies bounded collective agreement package morale approval drift across covered sectors", async () => {
