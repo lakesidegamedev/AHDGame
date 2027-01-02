@@ -30,7 +30,6 @@ function baseInput(): Parameters<typeof runSeedAudit>[0] {
     bandIndex: {},
     flags: {
       marketSystemMode: "clearing",
-      demographicsDemandEnabled: false,
       householdConsumptionEnabled: true,
       commandEconomyEnabled: true,
     },

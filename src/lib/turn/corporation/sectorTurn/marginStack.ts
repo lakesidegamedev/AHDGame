@@ -125,7 +125,7 @@ export interface MarginStackInput {
   politicalBoard: Record<PoliticalMetricId, number> | undefined;
   /**
    * Flat margin charge (pp) for this turn. Resolved by the phase once from
-   * `lookups.marginLevelTrimPp` and the recovery stage, so the stack never has
+   * `lookups.marginLevelTrimPp`, so the stack never has
    * to copy the whole lookups object per sector.
    */
   marginLevelTrimPp: number;

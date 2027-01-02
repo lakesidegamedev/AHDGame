@@ -3,7 +3,6 @@ import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commo
 import { getStrategy } from "@/lib/corporations/rules/sectorStrategies";
 import { GOVERNMENT_COMMODITY_DEMAND } from "@/lib/market/governmentCommodityDemand";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
-import { releaseCarriedLines, withHeldCarry } from "@/lib/market/rules/publicCarryRelease";
 import { CONSUMER_ECONOMY_BASKET } from "../consumerEconomyRules";
 import { fundedFreightDispatchMultiplier } from "../fundedFreightDispatchRules";
 import { incomeBaseShares } from "@/lib/budget/rules/incomeTaxTiers";
@@ -25,7 +24,7 @@ import {
   type StateMobilityInput,
 } from "./mobilityDemand";
 import { publicBuyerFunding } from "../publicBuyerRules";
-import { carryLineKey, nextLineCarry, publicOrderId, withCarriedLines } from "../publicCarryRules";
+import { publicOrderId } from "../publicCarryRules";
 import { markPublicFairShare } from "../publicFairShareRules";
 import { advanceProducerEconomy, type ProductionPlan } from "../production";
 import { producerRecipe } from "../recipeRules";
@@ -372,26 +371,14 @@ describe("mobilityDemandRules", () => {
     ]);
   });
 
-  it("round-trips state-tagged freight lines cleanly through publicOrders, fairShare, and publicCarryRules", () => {
+  it("round-trips state-tagged freight lines cleanly through publicOrders and fairShare", () => {
     const lines = [
       { commodity: "freight" as const, book: "country:US", stateId: "US_NY", amountLocal: 1000 },
       { commodity: "freight" as const, book: "country:US", stateId: "US_TX", amountLocal: 400 },
       { commodity: "vehicles" as const, book: "world", amountLocal: 500 },
     ];
-    const carryIn = {
-      [carryLineKey("freight", "country:US", "US_NY")]: 200,
-      [carryLineKey("freight", "country:US", "US_TX")]: 80,
-    };
-    const released = releaseCarriedLines(lines, carryIn, 0.5);
-    expect(released.lines.find((l) => l.stateId === "US_NY")!.amountLocal).toBe(1200);
-    expect(released.lines.find((l) => l.stateId === "US_TX")!.amountLocal).toBe(480);
-
-    const carried = withCarriedLines(lines, carryIn);
-    expect(carried.find((l) => l.stateId === "US_NY")!.amountLocal).toBe(1200);
-    expect(carried.find((l) => l.stateId === "US_TX")!.amountLocal).toBe(480);
-
     const orders = publicOrders(
-      [{ accountId: "public:US", countryId: "US", lines: carried }],
+      [{ accountId: "public:US", countryId: "US", lines }],
       () => 100,
       1.25
     );
@@ -401,40 +388,6 @@ describe("mobilityDemandRules", () => {
       publicOrderId("public:US", "freight", "country:US", "US_NY")
     );
     expect(orders.every((o) => o.fairShare === true)).toBe(true);
-
-    const nextCarry = nextLineCarry(
-      carried.map((l) => ({
-        id: publicOrderId("public:US", l.commodity, l.book, l.stateId),
-        commodity: l.commodity,
-        book: l.book,
-        stateId: l.stateId,
-        budget: l.amountLocal,
-        fresh: lines.find((x) => x.stateId === l.stateId && x.commodity === l.commodity)!
-          .amountLocal,
-      })),
-      [
-        {
-          id: publicOrderId("public:US", "freight", "country:US", "US_NY"),
-          requestedUnits: 12,
-          deliveredUnits: 6,
-        },
-        {
-          id: publicOrderId("public:US", "freight", "country:US", "US_TX"),
-          requestedUnits: 4.8,
-          deliveredUnits: 4.8,
-        },
-      ],
-      0.5
-    );
-    expect(nextCarry[carryLineKey("freight", "country:US", "US_NY")]).toBeCloseTo(300, 6);
-    expect(nextCarry[carryLineKey("freight", "country:US", "US_TX")]).toBeUndefined();
-
-    const withHeld = withHeldCarry(
-      nextCarry,
-      released.held,
-      new Map(lines.map((l) => [carryLineKey(l.commodity, l.book, l.stateId), l.amountLocal]))
-    );
-    expect(withHeld[carryLineKey("freight", "country:US", "US_NY")]).toBeCloseTo(300, 6);
   });
 
   it("integrates with planTieredHouseholdDemand without breaking conservation or store/demand-curve specs", () => {

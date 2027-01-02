@@ -371,7 +371,6 @@ export function buildProductionTurnWorld(options: ProductionTurnWorldOptions): P
     ...buildMarketContext("plants"),
     explicitPlantCostsEnabled: true,
     commodityFixStage: 4,
-    marketRecoveryStage: 1,
     internalSupplyTrades,
     internalSupplyCommittedInputsBySectorId,
     groupSupplyReceipts,

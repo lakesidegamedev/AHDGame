@@ -54,7 +54,6 @@ import { processSectors } from "./sectorCalculations";
 import { getMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
 import { buildMarketContext } from "@/lib/market/marketContext";
 import { normalizeCommodityFixStage } from "@/lib/market/commodityFixStages";
-import { normalizeMarketRecoveryStage } from "@/lib/market/marketRecoveryStages";
 import { isFairnessDoctrineInEffect } from "@/lib/mediaRegulation/rules";
 import { runClearingPrePass } from "./clearingPrePass";
 import { computeQualityUpdates } from "./brandQualityTurn";
@@ -640,9 +639,6 @@ async function processCorporationTurnWithProducts(
   });
   market.explicitPlantCostsEnabled = marketGovernorConfig?.explicitPlantCostsEnabled === true;
   market.commodityFixStage = normalizeCommodityFixStage(marketGovernorConfig?.commodityFixStage);
-  market.marketRecoveryStage = normalizeMarketRecoveryStage(
-    marketGovernorConfig?.marketRecoveryStage
-  );
   market.mediaRegulationEnabled = mediaRegulationEnabled;
   market.mediaEditorialEnabled = mediaEditorialEnabled;
   if (mediaRegulationEnabled) {
@@ -1012,8 +1008,6 @@ async function processCorporationTurnWithProducts(
   let funded: Awaited<ReturnType<typeof runFundedProducerTurn>> | undefined;
   if (producerPath === "funded") {
     if (settleableAgreements?.length) registerFundedContractPairs(lookups, settleableAgreements);
-    if (market.marketRecoveryStage)
-      throw new Error("marketRecoveryStage must be 0 on a funded producer turn");
     const worldEpoch = gameState!.worldEpochId!;
     const transitionAnchor = transitionAnchorTurn(
       gameState?.producerOpening?.worldEpoch === worldEpoch

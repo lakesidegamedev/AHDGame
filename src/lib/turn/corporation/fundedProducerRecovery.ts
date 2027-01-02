@@ -45,7 +45,6 @@ export function snapshotFundedHost(context: P) {
       ? [...context.openingShareByCountry]
       : null,
     shortageOn: context.shortageOn,
-    carryShare: context.carryShare,
     tariffScopes: context.tariffScopes,
     tariffCollector: [...context.tariffCollector],
     priorPostureAnchors: context.priorPostureAnchors ?? null,
@@ -284,7 +283,6 @@ async function legacySnapshot(db: Db, input: Input, resumed: Resumed): Promise<S
     statePublicFunded: null,
     openingShareByCountry: null,
     shortageOn: (input.env.shortageGrowthStage ?? 0) >= 1,
-    carryShare: input.env.publicCarryShare ?? 0,
     tariffScopes: [...scopes.values()].filter((s) => s.kind === "tariffCollector"),
     tariffCollector: [...scopes]
       .filter(([, s]) => s.kind === "tariffCollector")

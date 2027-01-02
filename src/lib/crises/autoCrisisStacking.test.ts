@@ -48,11 +48,6 @@ vi.mock("./templates", () => {
 });
 vi.mock("@/lib/countryAccess", () => ({ getSimulatedCountryIds: async () => ["US"] }));
 vi.mock("./vietnamEscalationInterface", () => ({ refreshVietnamEscalationLevel: async () => {} }));
-vi.mock("./marketAdjustment/signals", () => ({
-  marketAdjustmentEnabled: async () => false,
-  recordLossShares: async () => {},
-}));
-vi.mock("./marketAdjustment/worldHeadline", () => ({ syncWorldHeadline: async () => {} }));
 vi.mock("./autoCrisisConditions", () => ({
   loadNationalSnapshot: async () => ({}),
   evaluateCondition: () => mocks.conditionHolds,
