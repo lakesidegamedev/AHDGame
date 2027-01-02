@@ -46,7 +46,7 @@ describe("rpHistoricalSeats", () => {
     ]);
   });
 
-  it("drops suppressed US offices and keeps president, vicePresident, and aggregated house", () => {
+  it("drops suppressed US offices and blends House + Senate onto the House seat total", () => {
     const usSeats: HistoricalSeat[] = [
       { state: "US", officeType: "president", party: "republican" },
       { state: "US", officeType: "vicePresident", party: "republican" },
@@ -62,12 +62,25 @@ describe("rpHistoricalSeats", () => {
     expect(remapped).toEqual([
       { state: "US", officeType: "president", party: "republican" },
       { state: "US", officeType: "vicePresident", party: "republican" },
+      // 50/50 blend of House (28/38 DEM, 10/38 REP) and US_NE Senate (1/1 DEM) onto 38 seats
+      { state: "US_NE", officeType: "house", party: "democrat", seatsHeld: 33 },
+      { state: "US_NE", officeType: "house", party: "republican", seatsHeld: 5 },
+    ]);
+  });
+
+  it("keeps unblended US House counts when no Senate seats are supplied", () => {
+    const usHouseOnly: HistoricalSeat[] = [
+      { state: "NY", officeType: "house", party: "democrat", seatsHeld: 19 },
+      { state: "MA", officeType: "house", party: "democrat", seatsHeld: 9 },
+      { state: "PA", officeType: "house", party: "republican", seatsHeld: 10 },
+    ];
+    expect(remapCountrySeatsForRp("US", usHouseOnly)).toEqual([
       { state: "US_NE", officeType: "house", party: "democrat", seatsHeld: 28 },
       { state: "US_NE", officeType: "house", party: "republican", seatsHeld: 10 },
     ]);
   });
 
-  it("drops sub-national offices on 1-region RP nations and keeps national seats unmerged", () => {
+  it("drops upper chambers and sub-national offices on EVERY RP nation", () => {
     const deSeats: HistoricalSeat[] = [
       { state: "BY", officeType: "ministerPresident", party: "de_csu" },
       { state: "BY", officeType: "landtag", party: "de_csu", seatsHeld: 85 },
@@ -82,17 +95,16 @@ describe("rpHistoricalSeats", () => {
       { state: "TYO", officeType: "governor", party: "jp_ldp" },
       { state: "TYO", officeType: "regionalCouncil", party: "jp_ldp", seatsHeld: 30 },
       { state: "TYO", officeType: "sangiin", party: "jp_ldp", seatsHeld: 2, chamberClass: 1 },
-      { state: "OSK", officeType: "sangiin", party: "jp_ldp", seatsHeld: 1, chamberClass: 1 },
-      { state: "TYO", officeType: "sangiin", party: "jp_ldp", seatsHeld: 3, chamberClass: 2 },
+      { state: "TYO", officeType: "shugiin", party: "jp_ldp", seatsHeld: 15 },
     ];
     expect(remapCountrySeatsForRp("JP", jpSeats)).toEqual([
-      { state: "JP_ALL", officeType: "sangiin", party: "jp_ldp", seatsHeld: 3, chamberClass: 1 },
-      { state: "JP_ALL", officeType: "sangiin", party: "jp_ldp", seatsHeld: 3, chamberClass: 2 },
+      { state: "JP_ALL", officeType: "shugiin", party: "jp_ldp", seatsHeld: 15 },
     ]);
 
     const execSeats: HistoricalSeat[] = [
       { state: "FR_IDF", officeType: "president", party: "fr_re" },
       { state: "FR_IDF", officeType: "primeMinister", party: "fr_re" },
+      { state: "FR_IDF", officeType: "senate", party: "fr_lr", seatsHeld: 10 },
     ];
     expect(remapCountrySeatsForRp("FR", execSeats)).toEqual([
       { state: "FR", officeType: "president", party: "fr_re" },
@@ -100,7 +112,7 @@ describe("rpHistoricalSeats", () => {
     ]);
   });
 
-  it("remaps the real 2027-default preset seat groups cleanly", () => {
+  it("remaps the real 2027-default preset seat groups cleanly and blends US House + Senate", () => {
     const groups = seatGroupsFor(RP_PRESET_ID);
     const activeSet = new Set<string>(RP_ACTIVE_COUNTRIES);
     const demotedSet = new Set<string>(RP_DEMOTED_TO_BACKGROUND);
@@ -122,16 +134,19 @@ describe("rpHistoricalSeats", () => {
     expect(usRemapped.some((s) => s.officeType === "senate")).toBe(false);
     expect(usRemapped.some((s) => s.officeType === "governor")).toBe(false);
     expect(usRemapped.some((s) => s.officeType === "stateSenate")).toBe(false);
-    const houseTotal = usRemapped
-      .filter((s) => s.officeType === "house")
-      .reduce((sum, s) => sum + (s.seatsHeld ?? 1), 0);
+    const houseSeats = usRemapped.filter((s) => s.officeType === "house");
+    const houseTotal = houseSeats.reduce((sum, s) => sum + (s.seatsHeld ?? 1), 0);
     expect(houseTotal).toBe(435);
+    // Blending Senate (2 independents) into House (0 independents) yields non-zero independents.
+    const indTotal = houseSeats
+      .filter((s) => s.party === "independent")
+      .reduce((sum, s) => sum + (s.seatsHeld ?? 1), 0);
+    expect(indTotal).toBeGreaterThan(0);
 
     for (const multiRegionCid of ["CN", "RU"] as const) {
-      const govs = remapCountrySeatsForRp(multiRegionCid, groups[multiRegionCid] ?? []).filter(
-        (s) => s.officeType === "governor"
-      );
-      expect(new Set(govs.map((g) => g.state)).size).toBe(govs.length);
+      const remapped = remapCountrySeatsForRp(multiRegionCid, groups[multiRegionCid] ?? []);
+      expect(remapped.some((s) => s.officeType === "governor")).toBe(false);
+      expect(remapped.some((s) => s.officeType === "peoplesCongress")).toBe(false);
     }
   });
 });

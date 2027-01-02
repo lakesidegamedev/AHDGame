@@ -17,6 +17,7 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
+import { resolveStatePartyLeadershipRoles } from "@/lib/parties/statePartyLeadershipAccess";
 import type { Document } from "mongodb";
 
 interface RouteParams {
@@ -75,14 +76,26 @@ export async function POST(request: Request, { params }: RouteParams) {
     const stateParty = await findStatePartyOrgRow(db, countryId, stateId, party);
     const statePartyKey = stateParty?._id ?? getStatePartyOrgDocumentId(stateId, party);
 
-    // Check authorization: admin, national chair, state chair, vice chair, or state treasurer
+    // Check authorization: admin, national chair, or effective state chair/vice chair/treasurer
+    // (on single-region RP `*_ALL` chapters, national vice chair/treasurer inherit).
     const isAdmin = authUser.isAdmin;
     const isNationalChair = party.chairId?.equals(authUser.character._id);
-    const isStateChair = stateParty?.chairId?.equals(authUser.character._id);
-    const isStateViceChair = stateParty?.viceChairId?.equals(authUser.character._id);
-    const isStateTreasurer = stateParty?.treasurerId?.equals(authUser.character._id);
+    const roles = await resolveStatePartyLeadershipRoles({
+      db,
+      countryId,
+      stateId,
+      party,
+      stateParty,
+      characterId: authUser.character._id,
+    });
 
-    if (!isAdmin && !isNationalChair && !isStateChair && !isStateViceChair && !isStateTreasurer) {
+    if (
+      !isAdmin &&
+      !isNationalChair &&
+      !roles.isChair &&
+      !roles.isViceChair &&
+      !roles.isTreasurer
+    ) {
       return errorResponse(
         403,
         "Only the state chair, vice chair, treasurer, national chair, or an admin can set the tax rate"
