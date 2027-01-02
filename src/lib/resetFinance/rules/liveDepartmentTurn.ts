@@ -39,8 +39,10 @@ export function settleLiveDepartmentTurn(input: {
   appropriatedDemand?: Readonly<Record<string, number>>;
   /** What the treasury already booked as due for this turn. Set only when delivering a past receipt. */
   receiptedAuthority?: number;
+  /** Administrative capacity in whole percent; below 100 when nobody runs the ministry. */
+  capacityPercent?: number;
 }): LiveDepartmentTurnResult {
-  const { account, turn } = input;
+  const { account, turn, capacityPercent = 100 } = input;
   if (!Number.isSafeInteger(turn) || turn <= account.sourceTurn) {
     throw new Error("Cabinet turn must follow its world opening");
   }
@@ -161,8 +163,8 @@ export function settleLiveDepartmentTurn(input: {
       capacity: {
         capacityType: "1991-existing-service-proxy",
         maintenanceDemand: 0,
-        programDemand: 1,
-        sourceBreakdown: { workforce: 1, facilities: 0, systems: 0, efficiency: 0 },
+        programDemand: 100,
+        sourceBreakdown: { workforce: capacityPercent, facilities: 0, systems: 0, efficiency: 0 },
       },
       coverageRatio:
         basePeriod === 0 ? Math.min(1, supply / 100) : Math.min(1, requestedPeriod / basePeriod),
@@ -188,6 +190,7 @@ export function settleLiveDepartmentTurn(input: {
           ...account,
           accruedThroughTurn: turn,
           lastAuthorityPaid: authorityPaid,
+          lastCapacityPercent: capacityPercent,
           unpaidAuthority: scheduledAuthority + unpaidAuthority - authorityPaid,
           balance: settlement.closingBalance,
           encumbered: settlement.closingEncumbered,
