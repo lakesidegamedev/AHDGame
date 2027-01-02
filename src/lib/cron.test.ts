@@ -888,16 +888,12 @@ describe("cron jobs", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(vi.mocked(Sentry.flush)).toHaveBeenCalledWith(2000);
-      expect(
-        infoSpy.mock.calls.some(([, message]) => message === "tick completed")
-      ).toBe(false);
+      expect(infoSpy.mock.calls.some(([, message]) => message === "tick completed")).toBe(false);
 
       releaseFlush(true);
       await pending;
 
-      expect(
-        infoSpy.mock.calls.some(([, message]) => message === "tick completed")
-      ).toBe(true);
+      expect(infoSpy.mock.calls.some(([, message]) => message === "tick completed")).toBe(true);
     });
 
     it("logs tick-failed with elapsed timing and does NOT reject the cron callback when Sentry.withMonitor throws", async () => {
