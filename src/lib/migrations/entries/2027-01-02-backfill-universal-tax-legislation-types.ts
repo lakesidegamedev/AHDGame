@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
 import type { Migration, MigrationResult } from "../types";
 import type { LegislationType } from "@/lib/db/types/legislation";
+import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { getProjectedPoliticalLegislationTypes } from "@/lib/admin/seed/seedPoliticalLegislation";
 import { universalTaxLegislationTypes } from "@/lib/seeds/shared/universalTaxLegislation";
 
@@ -42,7 +43,7 @@ export async function runBackfillUniversalTaxLegislationTypes(
 ): Promise<MigrationResult> {
   const notes: string[] = [];
   const targets = getUniversalTaxBackfillTypes();
-  const collection = db.collection<LegislationType>("legislationTypes");
+  const collection = legislationTypesCollection(db);
   const existing = await collection
     .find({ _id: { $in: targets.map((t) => t._id) } }, { projection: { _id: 1 } })
     .toArray();
