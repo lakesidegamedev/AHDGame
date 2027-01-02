@@ -7,7 +7,6 @@ import { buildMarketContext } from "@/lib/market/marketContext";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import { GROWTH_RATE_TURNS_PER_YEAR, TURNS_PER_DAY } from "@/lib/constants/corporations";
 import type { CorporationLookups } from "./types";
-import { costPlusPriceFactor } from "@/lib/market/costPlusPricing/rules";
 import { processSector, type SectorTurnEnv } from "./sectorTurn";
 import { fundedSectorResult } from "@/lib/market/producerMarket/fundedSectorRules";
 
@@ -335,80 +334,5 @@ describe("funded dominance legs", () => {
     });
     expect(funded.costs).toBeCloseTo(600 + funded.hourlyGrowthCost, 6);
     expect(funded.regulatoryBurden).toBe(0);
-  });
-});
-
-describe("recorded cost-plus operating basis", () => {
-  it.each([
-    ["no disaster", []],
-    [
-      "a -8pp physical disaster",
-      [
-        {
-          value: -8,
-          startTurn: 995,
-          durationTurns: 10,
-          sectorType: null,
-          strategyId: null,
-          physicality: "physical",
-        },
-      ],
-    ],
-  ])("quotes every billed operating line (%s)", (_label, disasterEffects) => {
-    const sector = makeSector({ capitalStock: STOCK, otherOpexPerUnitAnchor: -1000 });
-    const env = makeEnv("plants", 1000, makeLookups({ disasterEffects }));
-    env.currentYear = 1991;
-    env.market.explicitPlantCostsEnabled = true;
-    processSector(env, makeCorp(), sector, 1, undefined, 1);
-    const update = env.sectorOps[0].updateOne.update.$set as Record<string, unknown>;
-    const basis = update.costPlusCostBasis as {
-      inputCostShare: number;
-      fixedCostShare: number;
-      turn: number;
-    };
-    const pnl = update.plantsPnl as {
-      inputs: number;
-      labour: number;
-      otherOpex: number;
-      upkeep: number;
-      compliance: number;
-      financialLegs: number;
-      policyCredit: number;
-    };
-    expect(basis.turn).toBe(1000);
-    if (disasterEffects.length > 0) expect(pnl.financialLegs).toBeGreaterThan(0);
-    expect(pnl.otherOpex).toBeGreaterThan(0);
-    const strategy = getEffectiveStrategyRates(
-      "manufacturing",
-      "standard",
-      undefined,
-      undefined,
-      0
-    );
-    const mixPrice =
-      1 /
-      Object.entries(strategy.supply ?? {}).reduce(
-        (sum, [commodity, rate]) => sum + rate / COMMODITY_BASE_PRICES[commodity as CommodityType],
-        0
-      );
-    const nominalOutputPerTurn = (Number(update.producedUnits) * mixPrice) / TURNS_PER_DAY;
-    const quotedCost =
-      costPlusPriceFactor(1, 0, basis.inputCostShare, basis.fixedCostShare) * nominalOutputPerTurn;
-    expect(quotedCost).toBeCloseTo(
-      (pnl.inputs +
-        pnl.labour +
-        pnl.otherOpex +
-        pnl.upkeep +
-        pnl.compliance +
-        pnl.financialLegs +
-        Math.max(0, -pnl.policyCredit)) /
-        TURNS_PER_DAY,
-      0
-    );
-  });
-
-  it("writes no basis while explicit operating costs are disabled", () => {
-    const result = run("plants", makeSector({ capitalStock: STOCK }));
-    expect(result.update).not.toHaveProperty("costPlusCostBasis");
   });
 });

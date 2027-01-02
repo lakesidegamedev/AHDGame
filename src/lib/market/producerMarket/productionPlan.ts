@@ -10,11 +10,14 @@ import type {
   OverproductionMaintenanceReading,
 } from "./rules/overproductionMaintenance";
 
-export interface CostPlusAskBasis {
+/** The lowest price an owner accepts for a good, as this ask read it. */
+export interface PriceFloorBasis {
+  /** Markup over the cost of making a unit. */
   markup: number;
+  /** Last run's cost of a unit. Absent = no cost recorded yet, so the floor could not apply. */
   unitCost?: number;
-  /** The ask hit the price ceiling and is below unit cost times markup. */
-  capped?: true;
+  /** The market would have put the price lower. */
+  held?: true;
 }
 
 export interface PurchasedStock {
@@ -56,6 +59,8 @@ export interface ProductionPlan {
     unitsPerOutput: number;
     book: string;
     maximumUnitPrice: number;
+    /** The market rule's own limit, when the owner set another. Weighs recipe costs and shortfalls. */
+    ordinaryUnitPrice?: number;
   }[];
   outputs: readonly {
     commodity: string;
@@ -64,8 +69,12 @@ export interface ProductionPlan {
     policy: ProducerQuotePolicy;
     referenceUnitPrice: number;
     storable: boolean;
-    /** Required for cost-plus sales of stock no longer made by this recipe. */
+    /** Recorded cost of stock this recipe no longer makes. */
     retainedUnitCost?: number;
+    /** Turns of sales this seller holds unsold before cutting the price; absent = the market's `stockCoverTurns`. */
+    holdTurns?: number;
+    /** Lowest price the owner accepts, as a markup over last run's unit cost; absent = none. */
+    floorMarkup?: number;
   }[];
   /**
    * Set for a store. A store makes nothing and has no outputs: households buy
@@ -107,8 +116,8 @@ export interface ProductionPlan {
    * recentSoldByOutput (autoAskRules bracketAsk). Absent = no bracket.
    */
   askBracketByOutput?: Readonly<Record<string, AskBracketReading>>;
-  /** Last run's operating cost per unit made, per cost-plus output (costPlusUnitCosts). */
-  costPlusUnitCostByOutput?: Readonly<Record<string, number>>;
+  /** Last run's operating cost per unit made, for outputs with a price floor (runUnitCosts). */
+  unitCostByOutput?: Readonly<Record<string, number>>;
   /** Run share the demand plan chose, before input and cash cuts; echoed on the receipt. */
   plannedRunShare?: number;
   /** Consecutive glut turns before this one (producerRunPlanStage); echoed on the receipt. */
@@ -315,11 +324,8 @@ export interface ProducerOperatingResult {
     lostUnits: number;
     /** Ask bracket this ask was posted under (autoAskRules); absent = none. */
     askBracket?: AskBracket;
-    /**
-     * The cost-plus basis of this ask: markup and the unit cost it was applied
-     * to. No unit cost = no cost history, so the ask was the market price.
-     */
-    costPlus?: CostPlusAskBasis;
+    /** The owner's price floor this ask was held to; absent = none set. */
+    priceFloor?: PriceFloorBasis;
   }>;
 }
 

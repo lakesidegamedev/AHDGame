@@ -350,7 +350,7 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
       });
       const data = await res.json();
       if (res.ok) {
-        dispatch({ type: "SET_POLICY_MESSAGE", value: `Target set to ${data.productionPolicy}%` });
+        dispatch({ type: "SET_POLICY_MESSAGE", value: "Saved. It takes effect next turn." });
         fetchData();
       } else {
         dispatch({
@@ -405,7 +405,7 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
       if (res.ok) {
         dispatch({
           type: "SET_WAGE_MESSAGE",
-          value: `Wage set to ${Number(data.wageLevel).toFixed(2)}×`,
+          value: "Saved. It takes effect next turn.",
           error: false,
         });
         fetchData();

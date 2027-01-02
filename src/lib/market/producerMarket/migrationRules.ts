@@ -45,7 +45,6 @@ export interface ExistingWorldProducerOpening {
     }[];
     /** Existing per-product settings take priority over the former sector-wide posture. */
     producerQuotes?: Readonly<Partial<Record<CommodityType, ProducerQuotePolicy>>>;
-    pricingMode?: "market" | "costPlus";
     pricingPosture?: number | null;
   }[];
   /** Exact protected before-images are retained by the host; rules preserve their identities. */
@@ -81,14 +80,6 @@ export interface ProducerOpeningPlan {
      * the plan digest (see transitionRules.ts). Absent when no shadow evidence.
      */
     transition?: SectorTransition;
-  }>;
-  /** Cost-plus intent cannot price old retained goods without a historical unit cost. */
-  openingQuoteAdjustments: Array<{
-    sectorId: string;
-    commodity: string;
-    reason: "retainedStockHasNoRecordedUnitCost";
-    priorPolicy: { kind: "costPlus"; markup: number };
-    openingPolicy: { kind: "automatic"; targetMarkup: 0 };
   }>;
   protectedImages: Array<{ key: string; digest: string }>;
   /** The apply host must bind these exact creditors before enabling the new economy. */
@@ -153,13 +144,6 @@ function validateQuotePolicy(policy: ProducerQuotePolicy): ProducerQuotePolicy {
         policy.targetMarkup > Number.MAX_SAFE_INTEGER
       )
         throw new Error("Invalid opening automatic markup");
-      return { ...policy };
-    case "costPlus":
-      if (
-        valid(policy.markup, "opening cost-plus markup", true) < -1 ||
-        policy.markup > Number.MAX_SAFE_INTEGER
-      )
-        throw new Error("Invalid opening cost-plus markup");
       return { ...policy };
   }
 }
@@ -276,7 +260,6 @@ export function planProducerOpening(source: ExistingWorldProducerOpening): Produ
     });
   const accountIds = new Set(accounts.map((account) => account.id));
   const quantities = new Map<string, { beforeDailyUnits: number; afterTurnUnits: number }>();
-  const openingQuoteAdjustments: ProducerOpeningPlan["openingQuoteAdjustments"] = [];
   const sectors: ProducerOpeningPlan["sectors"] = [...source.sectors]
     .sort((a, b) => compare(a.id, b.id))
     .map((sector) => {
@@ -323,32 +306,13 @@ export function planProducerOpening(source: ExistingWorldProducerOpening): Produ
           valid(output.referenceUnitPrice, "reference price");
           const policy = validateQuotePolicy(
             sector.producerQuotes?.[output.commodity as CommodityType] ??
-              (sector.pricingMode === "costPlus"
-                ? { kind: "costPlus", markup: posture ?? 0 }
-                : posture == null
-                  ? { kind: "automatic", targetMarkup: 0 }
-                  : {
-                      kind: "manual",
-                      unitPrice: valid(output.referenceUnitPrice * (1 + posture), "opening quote"),
-                    })
+              (posture == null
+                ? { kind: "automatic", targetMarkup: 0 }
+                : {
+                    kind: "manual",
+                    unitPrice: valid(output.referenceUnitPrice * (1 + posture), "opening quote"),
+                  })
           );
-          const retainedWithoutCost =
-            (sector.inventoryDailyUnits[output.commodity] ?? 0) > 0 &&
-            !finalRecipeCommodities.has(output.commodity);
-          if (retainedWithoutCost && policy.kind === "costPlus") {
-            openingQuoteAdjustments.push({
-              sectorId: sector.id,
-              commodity: output.commodity,
-              reason: "retainedStockHasNoRecordedUnitCost",
-              priorPolicy: policy,
-              openingPolicy: { kind: "automatic", targetMarkup: 0 },
-            });
-            return {
-              commodity: output.commodity,
-              book: output.book,
-              policy: { kind: "automatic", targetMarkup: 0 } as const,
-            };
-          }
           return { commodity: output.commodity, book: output.book, policy };
         });
       return {
@@ -427,7 +391,6 @@ export function planProducerOpening(source: ExistingWorldProducerOpening): Produ
     firstSettlementTurn: source.completedTurn + 1,
     accounts,
     sectors,
-    openingQuoteAdjustments,
     protectedImages: [...source.protectedImages].sort((a, b) => compare(a.key, b.key)),
     requiredCreditorAccountIds: [...creditorIds].sort(compare),
     unresolvedModeledLossCarry:

@@ -1,13 +1,16 @@
+/** Points the active output level moves toward its target each turn. */
+export const PRODUCTION_POLICY_STEP_PER_TURN = 5;
+
 /**
- * Trends the current production policy level toward the target by 1 percentage point per turn.
+ * Trends the current production policy level toward the target, one step per turn.
  * Returns an integer clamped to [-25, 25]. Returns current unchanged if already at target.
- *
- * The Math.min(1, ...) guard is kept defensively to prevent overshoot on non-integer inputs,
- * even though in normal operation all values are integers.
+ * The last step is shortened so it never overshoots.
  */
 export function trendProductionPolicy(current: number, target: number): number {
   if (current === target) return current;
-  const step = Math.sign(target - current) * Math.min(5, Math.abs(target - current));
+  const step =
+    Math.sign(target - current) *
+    Math.min(PRODUCTION_POLICY_STEP_PER_TURN, Math.abs(target - current));
   const next = current + step;
   return Math.max(-25, Math.min(25, Math.round(next)));
 }

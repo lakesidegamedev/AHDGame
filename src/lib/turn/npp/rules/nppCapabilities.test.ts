@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ceoCompetenceProfile } from "@/lib/corporations/rules/ceoCompetence";
-import { decideNppSectorPricing, sectorCostPlusToMarketRatio } from "./nppPricingPolicy";
+import {
+  decideNppSectorPricing,
+  NPP_CLEAR_HOLD_TURNS,
+  NPP_FIRM_HOLD_TURNS,
+  type NppSectorPricingInput,
+} from "./nppPricingPolicy";
 import {
   NPP_LISTING_ABANDON_TURNS,
   buildNppLastDecision,
@@ -35,236 +40,82 @@ describe("ceoCompetenceProfile", () => {
 });
 
 describe("decideNppSectorPricing", () => {
-  it("inherits effectivePosture when pricingPosture is unset instead of slashing to zero", () => {
-    const shortage = decideNppSectorPricing({
-      sectorType: "manufacturing",
-      mothballed: false,
+  const healthy: NppSectorPricingInput = {
+    sectorType: "manufacturing",
+    mothballed: false,
+    currentPosture: 0,
+    soldShare: 0.9,
+    outputShortageScore: 1,
+    inputPressure: 1,
+    marginPct: 12,
+    pricingStepScale: 1,
+  };
+  const decide = (input: Partial<NppSectorPricingInput>) =>
+    decideNppSectorPricing({ ...healthy, ...input });
+
+  it("leaves a healthy site alone", () => {
+    expect(decide({}).changed).toBe(false);
+  });
+
+  it("starts from the price the market already gives an unset site", () => {
+    const shortage = decide({
       currentPosture: undefined,
       effectivePosture: 0.1,
-      currentMode: "market",
       soldShare: 1,
       outputShortageScore: 1.3,
-      inputPressure: 1.0,
-      marginPct: 24,
       pricingStepScale: 0.5,
     });
-    expect(shortage.changed).toBe(true);
-    expect(shortage.nextPosture).toBe(0.11);
-
-    const healthyHold = decideNppSectorPricing({
-      sectorType: "manufacturing",
-      mothballed: false,
-      currentPosture: undefined,
-      effectivePosture: 0.1,
-      currentMode: "market",
-      soldShare: 0.96,
-      outputShortageScore: 1.02,
-      inputPressure: 1.0,
-      marginPct: 22,
-      pricingStepScale: 0.5,
-    });
-    expect(healthyHold.changed).toBe(false);
+    expect(shortage).toMatchObject({ postureChanged: true, posture: 0.11 });
+    const held = decide({ currentPosture: undefined, effectivePosture: 0.1, soldShare: 0.96 });
+    expect(held.changed).toBe(false);
   });
 
-  it("steps posture down smoothly in a glut and exits costPlus", () => {
-    const d = decideNppSectorPricing({
-      sectorType: "manufacturing",
-      mothballed: false,
-      currentPosture: 0.04,
-      currentMode: "costPlus",
-      soldShare: 0.55,
-      outputShortageScore: 0.85,
-      inputPressure: 1.0,
-      marginPct: 5,
-      pricingStepScale: 1,
+  it("drops its lowest price and steps the target down when goods go unsold", () => {
+    expect(decide({ currentPosture: 0.04, currentFloorMarkup: 0, soldShare: 0.55 })).toMatchObject({
+      posture: 0.02,
+      floorMarkup: undefined,
+      changed: true,
     });
-    expect(d.changed).toBe(true);
-    expect(d.nextMode).toBe("market");
-    expect(d.nextPosture).toBe(0.02);
   });
 
-  it("raises posture smoothly when sold out into a shortage", () => {
-    const d = decideNppSectorPricing({
-      sectorType: "energy",
-      mothballed: false,
-      currentPosture: 0,
-      currentMode: "market",
-      soldShare: 0.99,
-      outputShortageScore: 1.35,
-      inputPressure: 1.0,
-      marginPct: 18,
-      pricingStepScale: 1,
-    });
-    expect(d.changed).toBe(true);
-    expect(d.nextPosture).toBe(0.02);
+  it("steps the target up when sold out into a shortage", () => {
+    expect(decide({ soldShare: 0.99, outputShortageScore: 1.35 }).posture).toBe(0.02);
   });
 
-  it("enables costPlus when expensive inputs squeeze margin while demand holds", () => {
-    const d = decideNppSectorPricing({
-      sectorType: "chemical_industries",
-      mothballed: false,
-      currentPosture: 0,
-      currentMode: "market",
-      soldShare: 0.9,
-      outputShortageScore: 1.05,
-      inputPressure: 1.3,
-      marginPct: 1.5,
-      pricingStepScale: 0.8,
-    });
-    expect(d.changed).toBe(true);
-    expect(d.nextMode).toBe("costPlus");
+  it("stops selling below cost when dear inputs squeeze the margin and demand holds", () => {
+    const squeezed = decide({ inputPressure: 1.3, marginPct: 1.5 });
+    expect(squeezed).toMatchObject({ floorMarkup: 0, postureChanged: false, changed: true });
+    const losing = decide({ currentFloorMarkup: 0, inputPressure: 1.35, marginPct: -4 });
+    expect(losing).toMatchObject({ floorMarkup: 0, posture: 0.02 });
+    const eased = decide({ currentFloorMarkup: 0 });
+    expect(eased).toMatchObject({ floorMarkup: undefined, changed: true });
+  });
+
+  it("clears stock in a glut and holds firm in a shortage, then returns to the usual rule", () => {
+    expect(decide({ soldShare: 0.3 }).holdTurns).toBe(NPP_CLEAR_HOLD_TURNS);
+    expect(decide({ soldShare: 1, outputShortageScore: 1.3 }).holdTurns).toBe(NPP_FIRM_HOLD_TURNS);
+    const recovering = { currentHoldTurns: NPP_CLEAR_HOLD_TURNS };
+    expect(decide({ ...recovering, soldShare: 0.6 }).holdTurns).toBe(NPP_CLEAR_HOLD_TURNS);
+    expect(decide({ ...recovering, soldShare: 0.8 }).holdTurns).toBeUndefined();
+  });
+
+  it("pays extra for inputs only while it sells everything at a good margin", () => {
+    const short = { shortOfInputs: true, soldShare: 1 };
+    expect(decide(short).inputBuying).toBe("extra");
+    expect(decide({ ...short, marginPct: 4 }).inputBuying).toBeUndefined();
+    expect(decide({ currentInputBuying: "extra", soldShare: 0.9 }).inputBuying).toBe("extra");
+    expect(decide({ currentInputBuying: "extra", marginPct: 2 }).inputBuying).toBeUndefined();
+  });
+
+  it("holds the input bill down when dear inputs go into goods nobody buys", () => {
+    const losing = { marginPct: -20, inputPressure: 1.3, soldShare: 0.5 };
+    expect(decide(losing).inputBuying).toBe("careful");
+    expect(decide({ ...losing, groupSupplyTarget: true }).inputBuying).toBeUndefined();
   });
 
   it("skips retail and mothballed sectors", () => {
-    expect(
-      decideNppSectorPricing({
-        sectorType: "retail",
-        mothballed: false,
-        currentPosture: 0,
-        currentMode: "market",
-        soldShare: 0.4,
-        outputShortageScore: 0.8,
-        inputPressure: 1,
-        marginPct: -5,
-        pricingStepScale: 1,
-      }).changed
-    ).toBe(false);
-  });
-
-  it("exits costPlus back to market when costPlus quotes below the live market price", () => {
-    const escaped = decideNppSectorPricing({
-      sectorType: "real_estate",
-      mothballed: false,
-      currentPosture: 0,
-      currentMode: "costPlus",
-      soldShare: 1,
-      outputShortageScore: 1.5,
-      inputPressure: 1.0,
-      marginPct: -200,
-      pricingStepScale: 1,
-      costPlusToMarketRatio: 0.12,
-    });
-    expect(escaped.changed).toBe(true);
-    expect(escaped.nextMode).toBe("market");
-    expect(escaped.nextPosture).toBeGreaterThan(0);
-  });
-
-  it("refuses to enter costPlus on losses when costPlus would undercut market price", () => {
-    const stayedMarket = decideNppSectorPricing({
-      sectorType: "extraction",
-      mothballed: false,
-      currentPosture: 0,
-      currentMode: "market",
-      soldShare: 1,
-      outputShortageScore: 1.2,
-      inputPressure: 1.3,
-      marginPct: -15,
-      pricingStepScale: 1,
-      costPlusToMarketRatio: 0.25,
-    });
-    expect(stayedMarket.changed).toBe(true);
-    expect(stayedMarket.nextMode).toBeUndefined();
-    expect(stayedMarket.nextPosture).toBe(0.02);
-  });
-
-  it("exits below-market costPlus even on group-supply subsidiaries", () => {
-    const groupEscape = decideNppSectorPricing({
-      sectorType: "extraction",
-      mothballed: false,
-      currentPosture: 0,
-      currentMode: "costPlus",
-      soldShare: 1,
-      outputShortageScore: 1.4,
-      inputPressure: 1.25,
-      marginPct: -40,
-      pricingStepScale: 1,
-      costPlusToMarketRatio: 0.4,
-      groupSupplyTarget: true,
-    });
-    expect(groupEscape.changed).toBe(true);
-    expect(groupEscape.nextMode).toBe("market");
-    expect(groupEscape.nextPosture).toBeUndefined();
-  });
-
-  it("steps costPlus markup above zero when genuinely defending negative margin", () => {
-    const stepped = decideNppSectorPricing({
-      sectorType: "manufacturing",
-      mothballed: false,
-      currentPosture: 0,
-      currentMode: "costPlus",
-      soldShare: 0.92,
-      outputShortageScore: 1.0,
-      inputPressure: 1.35,
-      marginPct: -4,
-      pricingStepScale: 1,
-      costPlusToMarketRatio: 1.15,
-    });
-    expect(stepped.changed).toBe(true);
-    expect(stepped.nextMode).toBeUndefined();
-    expect(stepped.nextPosture).toBe(0.02);
-  });
-});
-
-describe("sectorCostPlusToMarketRatio", () => {
-  it("uses settled costPlus unit cost when present and computes revenue-weighted ratio", () => {
-    const ratio = sectorCostPlusToMarketRatio({
-      settlement: {
-        inputsConsumed: 1000,
-        labourPaid: 500,
-        products: [
-          {
-            commodity: "real_estate_services",
-            book: "state:US-WY",
-            producedUnits: 100,
-            costPlus: { unitCost: 1273.54, markup: 0 },
-          } as never,
-        ],
-      },
-      markup: 0,
-      marketUnitPriceOf: () => 10_442,
-    });
-    expect(ratio).toBeCloseTo(1273.54 / 10_442, 4);
-  });
-
-  it("falls back to receipt operating unit cost when not yet in costPlus", () => {
-    const ratio = sectorCostPlusToMarketRatio({
-      settlement: {
-        inputsConsumed: 800,
-        labourPaid: 200,
-        products: [
-          {
-            commodity: "coal",
-            book: "country:US",
-            producedUnits: 50,
-            askingUnitPrice: 200,
-          },
-        ],
-      },
-      markup: 0.1,
-      marketUnitPriceOf: () => 200,
-    });
-    // Unit cost = 1000 / 50 = 20; ask at +10% = 22; ratio = 22 / 200 = 0.11
-    expect(ratio).toBeCloseTo(0.11, 4);
-  });
-
-  it("returns null when settlement products or live market prices are unavailable", () => {
-    expect(
-      sectorCostPlusToMarketRatio({
-        settlement: { products: [] },
-        markup: 0,
-        marketUnitPriceOf: () => 100,
-      })
-    ).toBeNull();
-    expect(
-      sectorCostPlusToMarketRatio({
-        settlement: {
-          inputsConsumed: 500,
-          products: [{ commodity: "steel", book: "country:US", producedUnits: 10 }],
-        },
-        markup: 0,
-        marketUnitPriceOf: () => null,
-      })
-    ).toBeNull();
+    expect(decide({ sectorType: "retail", soldShare: 0.3 }).changed).toBe(false);
+    expect(decide({ mothballed: true, soldShare: 0.3 }).changed).toBe(false);
   });
 });
 

@@ -158,35 +158,54 @@ describe("CeoOfficeTab: sub-tabs, decoupled saves, and state resync", () => {
     expect(screen.queryByTestId("ceo-operations")).toBeNull();
   });
 
-  it("posts only budget fields when saving budgets and shows inline feedback", async () => {
-    render(
-      <CeoOfficeTab
-        activeSection="ceo"
-        corporation={makeCorp()}
-        financials={financials}
-        sectors={[]}
-        corpId="c1"
-        currentTurn={10}
-        onRefresh={vi.fn()}
-        myCashOnHand={0}
-      />
-    );
+  const desk = (corporation: CorporationDetail, onRefresh = vi.fn()) => (
+    <CeoOfficeTab
+      activeSection="ceo"
+      corporation={corporation}
+      financials={financials}
+      sectors={[]}
+      corpId="c1"
+      currentTurn={10}
+      onRefresh={onRefresh}
+      myCashOnHand={0}
+    />
+  );
+  const posts = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([, init]) => init?.method === "POST")
+      .map(([url, init]) => ({ url, body: JSON.parse(String(init?.body)) }));
+  const slideToEnd = (name: string) => {
+    const slider = screen.getByLabelText(name);
+    fireEvent.change(slider, { target: { value: slider.getAttribute("max") } });
+  };
 
-    fireEvent.click(screen.getByRole("button", { name: "Save budgets" }));
-    await waitFor(() =>
-      expect(fetch).toHaveBeenCalledWith(
-        "/api/corporations/c1/settings",
-        expect.objectContaining({
-          method: "POST",
-          body: JSON.stringify({
-            marketingBudget: 240,
-            logisticsBudget: 0,
-            rdBudget: 0,
-          }),
-        })
-      )
+  it("opens the desk on the company controls and sends only the budget that moved", async () => {
+    const onRefresh = vi.fn();
+    render(desk(makeCorp(), onRefresh));
+    expect(screen.queryByText("Apply next turn")).toBeNull();
+    slideToEnd("Logistics");
+    fireEvent.click(screen.getByText("Apply next turn"));
+    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
+    expect(posts()).toEqual([
+      { url: "/api/corporations/c1/settings", body: { logisticsBudget: expect.any(Number) } },
+    ]);
+  });
+
+  it("names what failed when one of several saves is refused", async () => {
+    render(desk(makeCorp()));
+    slideToEnd("Logistics");
+    slideToEnd("Dividend");
+    vi.mocked(fetch).mockImplementation(
+      async (url) =>
+        ({
+          ok: !String(url).endsWith("/dividends"),
+          json: async () => ({ error: "Too soon" }),
+        }) as Response
     );
-    expect(await screen.findByText("Budgets saved.")).toBeTruthy();
+    fireEvent.click(screen.getByText("Apply next turn"));
+    expect(await screen.findByText("Dividend not saved: Too soon", { exact: false })).toBeTruthy();
+    expect(posts()).toHaveLength(2);
   });
 
   it("posts only buyback fields when saving buyback settings", async () => {
@@ -219,36 +238,5 @@ describe("CeoOfficeTab: sub-tabs, decoupled saves, and state resync", () => {
       )
     );
     expect(await screen.findByText("Buyback settings saved.")).toBeTruthy();
-  });
-
-  it("resyncs clean budget fields when corporation props refresh without clobbering dirty drafts", () => {
-    const props = {
-      activeSection: "ceo" as const,
-      financials,
-      sectors: [],
-      corpId: "c1",
-      currentTurn: 10,
-      onRefresh: vi.fn(),
-      myCashOnHand: 0,
-    };
-    const { rerender } = render(<CeoOfficeTab {...props} corporation={makeCorp()} />);
-    const marketing = screen.getByLabelText("Marketing budget /turn") as HTMLInputElement;
-    const logistics = screen.getByLabelText("Logistics budget /turn") as HTMLInputElement;
-
-    // Dirty logistics draft: 50/turn = 1200/day.
-    fireEvent.focus(logistics);
-    fireEvent.change(logistics, { target: { value: "50" } });
-    fireEvent.blur(logistics);
-
-    // Server updates both marketing (240 -> 480) and logistics (0 -> 960).
-    rerender(
-      <CeoOfficeTab
-        {...props}
-        corporation={makeCorp({ marketingBudget: 480, logisticsBudget: 960 })}
-      />
-    );
-
-    expect(marketing.value).toBe("20"); // 480/24 synced because it was clean
-    expect(logistics.value).toBe("50"); // kept user's dirty draft
   });
 });

@@ -5,7 +5,6 @@ import {
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";
 import { commodityMixWeight, type CommodityType } from "@/lib/constants/commodities";
 import type { SectorClearingInput, SectorClearingResult } from "@/lib/market/clearing";
-import { costPlusPriceFactor } from "@/lib/market/costPlusPricing/rules";
 import { priceRealizationFactor } from "@/lib/market/priceRealization";
 import { qualityPremiumMultiplier } from "@/lib/market/clearing";
 import type { PoliticalMediaSettlementPlan } from "./journal";
@@ -181,15 +180,7 @@ export function settlePoliticalAdMarket(args: {
     const effectivePosture = posture > 0 ? posture * premiumMultiplier : posture;
     const priceLeg = priceRealizationFactor(offer.priceRatio);
     const commonOfferFactor =
-      clearing?.offerFactorByCommodity?.advertising ??
-      (typeof offer.input.inputCostIndex === "number"
-        ? costPlusPriceFactor(
-            offer.input.inputCostIndex,
-            offer.input.posture ?? 0,
-            offer.input.inputCostShare,
-            offer.input.fixedCostShare
-          )
-        : (1 + effectivePosture) * priceLeg);
+      clearing?.offerFactorByCommodity?.advertising ?? (1 + effectivePosture) * priceLeg;
     const unitPriceAnchor =
       (product?.askingUnitPrice ?? offer.basePrice * commonOfferFactor) / TURNS_PER_DAY;
     if (!Number.isFinite(unitPriceAnchor) || !(unitPriceAnchor > 0)) continue;

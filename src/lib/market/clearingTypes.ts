@@ -15,8 +15,6 @@ export interface ClearingSeller {
   availability?: number;
   /** Posted price relative to market, −0.2 … 0.2. */
   posture: number;
-  /** Internally resolved quote relative to this book's price; CEO input is still bounded. */
-  quotedPosture?: number;
   /**
    * Plants tier: these units came from the seller's OWN measured output
    * (`producedUnits`), not from the revenue nameplate, so they are exempt from
@@ -74,12 +72,6 @@ export interface SectorClearingInput {
   corporationId?: string;
   /** Posted posture (player-set), or null to auto-position (NPP/unowned). */
   posture: number | null;
-  /** Flag-gated input basket index for cost-plus pricing, otherwise absent. */
-  inputCostIndex?: number;
-  /** Recipe's base material spend as a share of nominal output value. */
-  inputCostShare?: number;
-  /** Recorded payroll, overhead, upkeep and compliance per nominal output value. */
-  fixedCostShare?: number;
   /**
    * The sector's own soldFraction from the PRIOR turn (lagged, like every
    * other clearing input), if known. Feeds autoPosture's own-fill feedback;

@@ -862,7 +862,7 @@ describe("quote policies", () => {
   });
 
   it("prices payroll and inputs for finance and industry without a sector allowlist", () => {
-    const quote = quoteProducer({ ...basis, policy: { kind: "costPlus", markup: 0.1 } });
+    const quote = quoteProducer({ ...basis, policy: { kind: "manual", unitPrice: 6.6 } });
     expect(quote.unitPrice).toBeCloseTo(6.6);
     expect(quote.breakEvenUnitPrice).toBe(6);
     expect(quote.expectedProfit).toBeCloseTo(60);
@@ -1006,7 +1006,7 @@ describe("quote policies", () => {
       expect(quote.unitPrice).toBe(12);
     });
 
-    it("leaves manual and cost-plus prices alone", () => {
+    it("leaves manual prices alone", () => {
       expect(
         quoteProducer({
           ...food,
@@ -1140,20 +1140,11 @@ describe("quote policies", () => {
       ).toBeLessThanOrEqual(30);
     });
 
-    it("keeps manual and cost-plus quotes off the clearing", () => {
+    it("keeps manual quotes off the clearing", () => {
       const manual = { kind: "manual", unitPrice: 50 } as const;
       expect(quoteProducer({ ...short, clearingUnitPrice: 35.39, policy: manual }).unitPrice).toBe(
         50
       );
-      const costPlus = { kind: "costPlus", markup: 0.1 } as const;
-      expect(
-        quoteProducer({
-          ...short,
-          clearingUnitPrice: 35.39,
-          soldNothingLastTurn: true,
-          policy: costPlus,
-        }).unitPrice
-      ).toBeCloseTo(quoteProducer({ ...short, policy: costPlus }).unitPrice);
     });
   });
 

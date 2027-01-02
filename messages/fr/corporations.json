@@ -235,7 +235,6 @@
       "advertisingCampaignsLabel": "Campagnes publicitaires comptabilisées",
       "advertisingCampaignsValue": "{units}/jour (facteur {factor})",
       "mediaAdvertisingExplanation": "Les unités médias mesurent l'activité totale d'audience. Le marché publicitaire peut appliquer d'autres limites.",
-      "activeCapacity": "Maintenir {percent}% de la capacité active",
       "recoveryExplanation": "Mettez la capacité excédentaire en veille tout en gardant une exploitation réduite. Les usines en veille paient moins d'entretien. Vous les conservez et pouvez les rouvrir gratuitement. Production, effectifs et entretien s'ajustent au prochain tour ; les engagements d'approvisionnement restent dus.",
       "activePlants": "Environ {active, number} sur {total, number} {total, plural, one {usine} other {usines}} en activité",
       "coldCost": "Entretien de capacité en veille : {amount}/tour",
@@ -469,19 +468,6 @@
         "households": "Dépôts des ménages : {amount}. Enregistrés comme solde global, sans noms individuels."
       }
     },
-    "bulkWages": {
-      "label": "Multiplicateur salarial",
-      "hint": "1,0 est le salaire de base. Fixez les salaires pour ce pays et groupe sectoriel. Les minimums légaux et planchers négociés restent applicables.",
-      "preview": "Aperçu des salaires",
-      "confirm": "Appliquer les salaires",
-      "failed": "Impossible de mettre à jour les salaires. Réessayez.",
-      "noHoldings": "Aucune participation correspondante.",
-      "saved": "Salaires mis à jour pour {count, plural, one {# participation} other {# participations}}.",
-      "cost": "{count, plural, one {# participation} other {# participations}} : masse salariale estimée {current} → {projected} par tour (écart {delta}).",
-      "estimate": "Estimation basée sur la dernière masse salariale, les réglages actuels et les planchers actifs. Production, minimums légaux, primes syndicales et autres coûts restent constants. Les coûts réels du prochain tour peuvent différer.",
-      "protected": "{count, plural, one {# participation reste protégée} other {# participations restent protégées}} par un plancher salarial négocié supérieur.",
-      "missing": "Les données de coût sont indisponibles pour {count, plural, one {# participation} other {# participations}}. Elles sont exclues de l'estimation mais recevront le nouveau salaire."
-    },
     "supplyBoard": {
       "title": "Offres d'approvisionnement ouvertes",
       "intro": "Trouvez un partenaire commercial ou publiez ce que vous voulez acheter ou vendre. Une offre publiée est ferme : la prendre lance un contrat contraignant aux conditions affichées pour toute quantité restante. Pour modifier les conditions, négociez en privé.",
@@ -530,13 +516,6 @@
       "cancel": "Annuler",
       "previous": "Précédent",
       "next": "Suivant"
-    },
-    "costPlusPricing": {
-      "marketMode": "Prix de marché",
-      "costPlusMode": "Coût plus marge",
-      "notReady": "Disponible après un tour productif enregistrant les coûts d'exploitation",
-      "explanation": "Votre prix demandé est le coût d'exploitation par unité produite au dernier cycle (intrants payés, salaires et factures du site) plus votre marge, plafonné à 3x le prix de référence. Jusqu'au premier cycle réglé, vous demandez le prix de marché. Les invendus ne sont pas démarqués. Les concurrents moins chers vendent d'abord.",
-      "saved": "Prix au coût d'exploitation défini avec une marge de {markup}."
     },
     "loanFees": {
       "fee": "Frais de montage (1%)",

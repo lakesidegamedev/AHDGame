@@ -1,12 +1,4 @@
-import {
-  sectorOutputCommodities,
-  toDominanceSector,
-} from "@/lib/corporations/commodityDominanceContext";
-import {
-  commodityDominanceRatio,
-  memoSupplyMixOf,
-  type CommodityDominanceSector,
-} from "@/lib/corporations/rules/commodityDominance";
+import { createBuildDominanceReader } from "./buildDominance";
 import { groupOperator } from "@/lib/corporations/groups/operator";
 import {
   activeGroupDirection,
@@ -153,36 +145,7 @@ export function makeNppCorpDecision(
   const capacityCohort = resolveCapacityCohort(corp);
   const nationalShare = (countryId: string, sectorType: CorporationType) =>
     plants?.nationalShareOf?.(corp._id, countryId, sectorType) ?? 0;
-  // Commodity-level build toll, priced exactly as a player's build is: this
-  // corp's potential output (owned plus queued plus the order) of each
-  // commodity the sector makes, over world demand (state demand for freight and
-  // local services). 0 when demand is unknown.
-  let dominanceSectorsCache: CommodityDominanceSector[] | undefined;
-  // One mix per sector per decision (see memoSupplyMixOf).
-  const dominanceSupplyMixOf = memoSupplyMixOf(ctx.turn);
-  const commodityRatioFor = (sector: CorporateSector, extraUnits: number): number => {
-    const demandOf = plants?.commodityDemandOf;
-    if (!plants || !demandOf) return 0;
-    dominanceSectorsCache ??=
-      plants.groupDominanceSectorsOf?.(corp._id.toString()) ??
-      sectors.map((s) => toDominanceSector(s, ctx.turn));
-    return commodityDominanceRatio({
-      sectors: dominanceSectorsCache,
-      commodities: sectorOutputCommodities(sector, ctx.turn),
-      demandOf,
-      stateDemandOf: plants.commodityStateDemandOf,
-      countryDemandOf: plants.commodityCountryDemandOf,
-      targetSectorId: sector._id.toString(),
-      targetStateId: sector.stateId,
-      targetCountryId: sector.countryId,
-      extraUnits,
-      isNatcorp: !!corp.countryOwnerId,
-      turn: ctx.turn,
-      currentYear: plants.year,
-      commandEconomyEnabled: plants.commandEconomyEnabled === true,
-      supplyMixOf: dominanceSupplyMixOf,
-    }).ratio;
-  };
+  const commodityRatioFor = createBuildDominanceReader({ corp, sectors, turn: ctx.turn, plants });
   const capacityObservations: CapacityDecisionObservation[] = [];
   // Which of the four operator decision legs bound this corp this turn (#2122);
   // sections below flag the branch they take and the resolver picks the first.
@@ -190,13 +153,21 @@ export function makeNppCorpDecision(
   const ownCorporationId = corp._id.toString();
   const rivalCount = (stateId: string, sectorType: string): number =>
     ctx.competitorCountOf?.(stateId, sectorType, ownCorporationId) ?? 0;
-  const sectorEconomicToCorpLocal = (amount: number, sector: CorporateSector): number => {
+  const hostRateOf = (sector: CorporateSector): number => {
     const hostCurrency = resolveSectorHostCurrencyCode(sector, corp);
-    const hostRate =
-      (hostCurrency && ctx.fxByCurrency?.get(hostCurrency)) ??
-      (hostCurrency === corpCurrencyCode ? corpFxRate : 1);
-    return toCorpLocal(readCorpEconomicAnchor(amount, hostCurrency, hostRate));
+    return (
+      (hostCurrency && ctx.fxByCurrency?.get(hostCurrency)) ||
+      (hostCurrency === corpCurrencyCode ? corpFxRate : 1)
+    );
   };
+  const sectorEconomicToCorpLocal = (amount: number, sector: CorporateSector): number =>
+    toCorpLocal(
+      readCorpEconomicAnchor(
+        amount,
+        resolveSectorHostCurrencyCode(sector, corp),
+        hostRateOf(sector)
+      )
+    );
 
   // Archetype-adjusted levers, each clamped to a safe rail so no personality can
   // bankrupt a profitable corp. Clamped in ₳ (where the rails are authored),
@@ -210,7 +181,7 @@ export function makeNppCorpDecision(
   );
 
   // ── Profitability analysis ─────────────────────────────────────────────────
-  const sectorProfits = nppSectorProfitability(sectors, plants);
+  const sectorProfits = nppSectorProfitability(sectors, plants, hostRateOf);
   const profitableSectors = sectorProfits.filter((sp) => sp.isProfitable).length;
 
   // Count consecutive loss turns for active NPP sectors. Restart resets the count.

@@ -399,6 +399,8 @@ export interface CorporationDetail {
   caretakerMandate?: "active" | "passive";
   /** Autopilot state, sent to the owner only; null when off or not the owner. */
   autopilot?: {
+    /** The levers it works itself, after the owner's limits on it. */
+    runs?: { pricing: boolean; budgets: boolean; dividends: boolean };
     enabledTurn: number;
     proposals?: Partial<
       Record<"found" | "dividends", import("@/lib/db/types/corporation").CorpAutopilotProposal>
@@ -1015,10 +1017,10 @@ export interface SectorDetail {
   /** Currently active production level (-25 to +25) */
   productionPolicyLevel?: number;
   /**
-   * CEO-only: posted price relative to market (-0.2 … 0.2), null = auto.
+   * CEO-only: price target against the market (-0.5 to 1, 0 = market price).
    * Absent for every other viewer.
    */
-  pricingPosture?: number | null;
+  pricingPosture?: number;
   /** CEO-only: wage-level multiplier (1 = baseline). Absent for other viewers. */
   wageLevel?: number;
   /** CEO-only: whether this consumer-good producer auto-sells into the retail wholesale pool. */
@@ -1079,6 +1081,11 @@ export interface SectorDetail {
    * at its own asking price, per day. A memo, never booked. Insider-only.
    */
   ownSiteMemoValue?: number | null;
+  /**
+   * Profit plus goods handed free to the company's other sites, less goods taken
+   * from them, per day. CEO only; null when nothing moved between sites.
+   */
+  companyWorth?: number | null;
   /**
    * Share of offered output (0-1) no freight network could place. The part of
    * the fill shortfall that is a DELIVERY failure rather than a demand

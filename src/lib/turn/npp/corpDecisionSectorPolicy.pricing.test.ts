@@ -26,8 +26,8 @@ function findStaggerTurn(corpId: ObjectId, minTurn: number): number {
   return minTurn;
 }
 
-describe("applyNppSectorPolicies pricing protection and below-market costPlus escape", () => {
-  it("respects parentDirectedPricing until untilTurn and escapes below-market costPlus once expired", () => {
+describe("applyNppSectorPolicies pricing protection and sold-out escape", () => {
+  it("respects parentDirectedPricing until untilTurn and raises a sold-out price once it expires", () => {
     const corpId = new ObjectId();
     const sectorId = new ObjectId();
     const protectedTurn = findStaggerTurn(corpId, 970);
@@ -48,7 +48,7 @@ describe("applyNppSectorPolicies pricing protection and below-market costPlus es
       sectorType: "real_estate",
       strategyId: "proptech",
       mothballed: false,
-      pricingMode: "costPlus",
+      priceFloorMarkup: 0,
       pricingPosture: 0,
       soldFraction: 1,
       producerSettlement: {
@@ -65,14 +65,13 @@ describe("applyNppSectorPolicies pricing protection and below-market costPlus es
             producedUnits: 1000,
             offeredUnits: 1000,
             soldUnits: 1000,
-            costPlus: { unitCost: 1273.54, markup: 0 },
+            priceFloor: { unitCost: 1273.54, markup: 0 },
           },
         ],
       },
       parentDirectedPricing: {
         byCorporationId: new ObjectId(),
         byUserId: new ObjectId(),
-        pricingMode: "costPlus",
         pricingPosture: 0,
         atTurn: protectedTurn - 1,
         untilTurn: protectedTurn + 47,
@@ -122,18 +121,14 @@ describe("applyNppSectorPolicies pricing protection and below-market costPlus es
     const whileProtected = runAtTurn(protectedTurn);
     expect(whileProtected.result.pricingAdjustments).toBe(0);
     expect(
-      whileProtected.sectorUpdates.filter(
-        (u) =>
-          u.update.$set?.pricingMode !== undefined || u.update.$set?.pricingPosture !== undefined
-      )
+      whileProtected.sectorUpdates.filter((u) => u.update.$set?.pricingPosture !== undefined)
     ).toHaveLength(0);
 
     const afterExpiry = runAtTurn(expiredTurn);
     expect(afterExpiry.result.pricingAdjustments).toBe(1);
     const pricingUpdate = afterExpiry.sectorUpdates.find(
-      (u) => u.update.$set?.pricingMode !== undefined
+      (u) => u.update.$set?.pricingPosture !== undefined
     );
-    expect(pricingUpdate?.update.$set?.pricingMode).toBe("market");
     expect(pricingUpdate?.update.$set?.pricingPosture).toBeGreaterThan(0);
   });
 });

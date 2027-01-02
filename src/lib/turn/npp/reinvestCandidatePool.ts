@@ -25,6 +25,8 @@ export interface ReinvestCandidate {
   fill: number;
   /** Unmet demand in this sector's bucket, net of capacity already claimed. */
   unmetUnits: number;
+  /** What the order is worth in company money, by the CEO's expansion focus (rules/expansion). */
+  worth: number;
   interventionPriority: number;
   /** True when the plant makes a commodity its supplied group went short of. */
   groupShort?: boolean;

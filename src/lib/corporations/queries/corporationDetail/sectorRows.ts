@@ -1,3 +1,5 @@
+import { freeOwnSupply } from "@/lib/corporations/rules/freeOwnSupply";
+import { writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { recordedSectorTax } from "@/lib/corporations/rules/sectorTaxes";
 import { settlesThroughSecuredSale } from "@/lib/corporations/sectorSalePurchaseQuote";
 import { storeGoodsResoldDaily } from "@/lib/stores/rules/storeRevenueDisplay";
@@ -227,16 +229,16 @@ export interface SectorRowContext {
  * a competitor's product quote policy and pay stance for free.
  */
 export function ceoSectorLevers(
-  sector: Pick<CorporateSector, "producerQuotes" | "wageLevel" | "sellToRetailPool">,
+  sector: Pick<CorporateSector, "pricingPosture" | "wageLevel" | "sellToRetailPool">,
   viewerIsCeo: boolean
 ): {
-  producerQuotes?: CorporateSector["producerQuotes"];
+  pricingPosture?: number;
   wageLevel?: number;
   sellToRetailPool?: boolean;
 } {
   if (!viewerIsCeo) return {};
   return {
-    producerQuotes: sector.producerQuotes ?? {},
+    pricingPosture: sector.pricingPosture ?? 0,
     wageLevel: sector.wageLevel ?? 1,
     ...(typeof sector.sellToRetailPool === "boolean"
       ? { sellToRetailPool: sector.sellToRetailPool }
@@ -910,6 +912,7 @@ export function buildSectorDetails(ctx: SectorRowContext) {
           sectorFieldToCorpCcy(1, sector)
         )
       : null;
+    const ownSupply = plantsMode && viewerIsCeo ? freeOwnSupply(sector) : null;
     const sectorNetMargin = supplyView?.netMarginPct ?? null;
     const fillAdjustedMarginPct =
       sectorNetMargin == null ? null : Math.round(sectorNetMargin * 10) / 10;
@@ -1019,6 +1022,17 @@ export function buildSectorDetails(ctx: SectorRowContext) {
       // price, per day in the corp's currency. A memo, never booked.
       ownSiteMemoValue:
         supplyView && supplyView.ownSiteMemo > 0 ? Math.round(supplyView.ownSiteMemo) : null,
+      // What the site is worth once goods it gave and took for free are counted.
+      companyWorth: ownSupply
+        ? Math.round(
+            profit +
+              writeCorpEconomicLocal(
+                (ownSupply.given - ownSupply.taken) * TURNS_PER_DAY,
+                restatement.corpCurrency,
+                restatement.corpRate
+              )
+          )
+        : null,
       workers:
         sector.workers ??
         calculateWorkers(sectorFieldToAnchor(sector.revenue, sector), metrics.workforceSkill),

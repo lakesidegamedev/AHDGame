@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import WageLevelPanel from "./WageLevelPanel";
+import { WAGE_STOPS } from "@/lib/corporations/rules/controlPanel";
 import type { SectorData } from "../types";
 
 const baseSector = {
@@ -86,7 +87,7 @@ describe("WageLevelPanel", () => {
         onSave={noop}
       />
     );
-    expect(screen.queryByText("Set wage")).toBeNull();
+    expect(screen.queryByLabelText("Wages")).toBeNull();
   });
 
   it("lets a CEO change the wage and save", () => {
@@ -103,11 +104,12 @@ describe("WageLevelPanel", () => {
         onSave={onSave}
       />
     );
-    const number = screen.getByRole("spinbutton") as HTMLInputElement;
-    fireEvent.change(number, { target: { value: "1.3" } });
+    fireEvent.change(screen.getByLabelText("Wages"), {
+      target: { value: String(WAGE_STOPS.indexOf(130)) },
+    });
     expect(onWageChange).toHaveBeenCalledWith(1.3);
 
-    fireEvent.click(screen.getByText("Set wage"));
+    fireEvent.click(screen.getByText("Save wages"));
     expect(onSave).toHaveBeenCalledOnce();
   });
 
@@ -123,7 +125,7 @@ describe("WageLevelPanel", () => {
         onSave={noop}
       />
     );
-    expect((screen.getByText("Saving...") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByText("Saving") as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("code-review fix #11: shows a union wage-demand banner only when present", () => {
@@ -172,9 +174,8 @@ describe("WageLevelPanel", () => {
         formatCost={(n) => "M" + Math.round(n)}
       />
     );
-    expect(screen.getByText(/Wage bill at 1\.50×: about M1250 per turn, now M1000/)).toBeTruthy();
     const previewGrid = screen.getByTestId("wage-impact-preview");
-    expect(previewGrid.textContent).toContain("Projected wage bill");
+    expect(previewGrid.textContent).toContain("Projected wage billM1250/turnCurrently M1000/turn");
     expect(previewGrid.textContent).toContain("Cash change (wages)");
     expect(previewGrid.textContent).toContain("+M250/turn");
     expect(previewGrid.textContent).toContain("Unionization drift target");

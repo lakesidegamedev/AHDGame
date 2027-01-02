@@ -235,7 +235,6 @@
       "advertisingCampaignsLabel": "Gezählte Werbekampagnen",
       "advertisingCampaignsValue": "{units}/Tag ({factor} Faktor)",
       "mediaAdvertisingExplanation": "Medien-Einheiten messen die gesamte Publikumsaktivität. Der Werbemarkt kann weitere Grenzen anwenden.",
-      "activeCapacity": "{percent}% der Kapazität aktiv halten",
       "recoveryExplanation": "Parke überschüssige Kapazität und halte einen kleineren Betrieb am Laufen. Geparkte Werke zahlen reduzierten Unterhalt. Du behältst die Werke und kannst sie kostenlos wieder öffnen. Produktion, Personal und Unterhalt passen sich nächste Runde an; Lieferverpflichtungen gelten weiter.",
       "activePlants": "Etwa {active, number} von {total, number} {total, plural, one {Werk} other {Werken}} in Betrieb",
       "coldCost": "Unterhalt geparkter Kapazität: {amount}/Runde",
@@ -469,19 +468,6 @@
         "households": "Haushaltseinlagen: {amount}. Als gemeinsamer Bestand ohne Einzelnamen erfasst."
       }
     },
-    "bulkWages": {
-      "label": "Lohnmultiplikator",
-      "hint": "1.0 ist das Basisgehalt. Lege Löhne für dieses Land und diese Sektorgruppe fest. Gesetzliche und ausgehandelte Lohnuntergrenzen gelten weiter.",
-      "preview": "Löhne prüfen",
-      "confirm": "Löhne anwenden",
-      "failed": "Löhne konnten nicht aktualisiert werden. Versuche es erneut.",
-      "noHoldings": "Keine passenden Beteiligungen.",
-      "saved": "Löhne aktualisiert für {count, plural, one {# Beteiligung} other {# Beteiligungen}}.",
-      "cost": "{count, plural, one {# Beteiligung} other {# Beteiligungen}}: geschätzte Lohnkosten {current} → {projected} pro Runde (Änderung {delta}).",
-      "estimate": "Schätzung auf Basis der letzten Lohnabrechnung, aktueller Lohneinstellungen und aktiver Tarifuntergrenzen. Produktion, Mindestlohnfaktoren, Gewerkschaftszuschläge und sonstige Kosten bleiben konstant. Tatsächliche Kosten nächste Runde können abweichen.",
-      "protected": "{count, plural, one {# Beteiligung bleibt} other {# Beteiligungen bleiben}} durch eine höhere ausgehandelte Lohnuntergrenze geschützt.",
-      "missing": "Für {count, plural, one {# Beteiligung} other {# Beteiligungen}} fehlen Kostendaten. Sie sind aus der Schätzung ausgenommen, erhalten aber die Lohneinstellung."
-    },
     "supplyBoard": {
       "title": "Offene Lieferangebote",
       "intro": "Finde einen Handelspartner oder biete an, was du kaufen oder verkaufen möchtest. Ein veröffentlichtes Angebot ist verbindlich: Wer es annimmt, startet einen Liefervertrag zu den genannten Bedingungen bis zur Restmenge. Für andere Bedingungen verhandle privat.",
@@ -530,13 +516,6 @@
       "cancel": "Abbrechen",
       "previous": "Zurück",
       "next": "Weiter"
-    },
-    "costPlusPricing": {
-      "marketMode": "Marktpreis",
-      "costPlusMode": "Kostenaufschlag",
-      "notReady": "Verfügbar, sobald eine Produktionsrunde Betriebskosten erfasst",
-      "explanation": "Dein Angebotspreis ist die letzten Betriebskosten pro produzierter Einheit (Inputs zu deinen Einkaufspreisen, Löhne und Standortkosten) plus dein Aufschlag, begrenzt auf das 3-Fache des Referenzpreises. Bis dahin verlangst du den Marktpreis. Unverkaufter Bestand wird nicht abgewertet. Günstigere Konkurrenten verkaufen weiterhin zuerst.",
-      "saved": "Betriebskostenpreis mit {markup} Aufschlag festgelegt."
     },
     "loanFees": {
       "fee": "Bearbeitungsgebühr (1%)",

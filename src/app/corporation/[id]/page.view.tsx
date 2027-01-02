@@ -136,6 +136,7 @@ export function renderCorporationDetailPageView(
     bondInfo,
     bondInfoFailed,
     canTrade,
+    controls,
     cancelTransitionSectorId,
     ceo,
     ceoIsInactive,
@@ -751,6 +752,7 @@ export function renderCorporationDetailPageView(
                       corporation={corporation}
                       financials={financials}
                       sectors={sectors}
+                      controls={controls}
                       corpId={id}
                       currentTurn={corporation.currentTurn ?? 0}
                       onRefresh={fetchCorporation}

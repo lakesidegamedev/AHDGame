@@ -36,6 +36,8 @@ import {
   loadPriorPriceSnapshots,
 } from "@/lib/turn/npp/buildPacingShell";
 import { demandClaimKeyOf, loadInFlightDemandClaims } from "@/lib/turn/npp/demandClaimsShell";
+import { companyExpansions } from "@/lib/turn/npp/expansionPass";
+import { DECISION_SECTOR_FIELDS } from "@/lib/turn/npp/decisionSectorFields";
 import { createLegGapReader } from "@/lib/turn/npp/rules/fundedCellGap";
 import { loadFundedBuildDemand } from "@/lib/corporations/loadFundedBuildDemand";
 import { strategyStateNeedsPersist } from "@/lib/turn/npp/rules/strategyCadence";
@@ -353,64 +355,7 @@ async function processNppCorporationDecisions(
       .find(
         { corporationId: { $in: corpIds } },
         {
-          projection: {
-            _id: 1,
-            corporationId: 1,
-            stateId: 1,
-            countryId: 1,
-            sectorType: 1,
-            strategyId: 1,
-            transitionFromStrategyId: 1,
-            transitionStartTurn: 1,
-            capitalStock: 1,
-            capacityBookAnchor: 1,
-            buildQueue: 1,
-            plantsPnl: 1,
-            revenue: 1,
-            realizedRevenue: 1,
-            profit: 1,
-            profitMargin: 1,
-            activeCapacityPercent: 1,
-            productionPolicyLevel: 1,
-            productionPolicy: 1,
-            targetGrowthRate: 1,
-            currentGrowthCost: 1,
-            producedUnits: 1,
-            soldUnits: 1,
-            soldFraction: 1,
-            retoolRescaleApplied: 1,
-            mothballed: 1,
-            embargoSuspended: 1,
-            producerSettlement: 1,
-            producerZeroSalesTurns: 1,
-            fundedLowSaleTurns: 1,
-            pnlLossTurns: 1,
-            manualReactivatedTurn: 1,
-            trialReopenedTurn: 1,
-            transitionCooldownUntilTurn: 1,
-            nationalizedAtTurn: 1,
-            demandThrottleFactor: 1,
-            lowFillTurns: 1,
-            forSale: 1,
-            constructionFinancing: 1,
-            wageLevel: 1,
-            demandIdleTurns: 1,
-            cutoverTransition: 1,
-            cutoverStruggling: 1,
-            cutoverConvertedAtTurn: 1,
-            effectiveProfitMargin: 1,
-            parentDirectedStrategy: 1,
-            parentDirectedPricing: 1,
-            otherOpexPerUnitAnchor: 1,
-            capacityUtilization: 1,
-            nppFoundedTurn: 1,
-            plantsStartTurn: 1,
-            constructionInProgressAnchor: 1,
-            operatingCapacityUnits: 1,
-            pricingPosture: 1,
-            effectivePosture: 1,
-            pricingMode: 1,
-          },
+          projection: DECISION_SECTOR_FIELDS,
         }
       )
       .toArray(),
@@ -1003,6 +948,41 @@ async function processNppCorporationDecisions(
           writeReason: setNppMarketEntryReason,
         })
       : null;
+
+  // Owners' standing orders buy first, and only in the hourly turn: the half-turn
+  // pass would set a second share of the same revenue aside.
+  if (!subhour)
+    for await (const { corp, currency, rate, decision } of companyExpansions(db, {
+      corporations: preloaded?.corporations,
+      globalSectors,
+      plants,
+      signals: placementSignals,
+      turn,
+      now,
+      fundedWorldEpoch,
+      stateControlled,
+      localShareOf,
+      techLegacy,
+      fxByCurrency,
+    })) {
+      const { update } = buildNppDecisionCashWrites({
+        decision,
+        corporation: corp,
+        capexRows,
+        claimDemandUnits: placementSignals.claimDemandUnits,
+        currencyCode: currency,
+        rate,
+        shadowEnabled: ledgerShadow,
+        blocked,
+        turn,
+        now,
+      });
+      if (update) {
+        corpUpdates.push(update);
+        decisionCashOps.push(update);
+      }
+      allSectorUpdates.push(...decision.sectorUpdates);
+    }
 
   const orderedCorps =
     conversionPaceShare > 0

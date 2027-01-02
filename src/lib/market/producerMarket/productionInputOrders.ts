@@ -19,7 +19,7 @@ import {
   SHORTAGE_ASK_DEFAULT_MAX_MULTIPLIER,
   shortageAsk,
 } from "./shortageAskRules";
-import { costPlusAsk } from "@/lib/market/costPlusPricing/rules";
+import { priceFloor } from "@/lib/market/sellerPricing/rules";
 import { stockCover, markdownFactor, markedDownAsk } from "./stockCoverRules";
 import { type AskBracket, type AskBracketReading, bracketAsk } from "./autoAskRules";
 import { COST_FLOOR_RELEASE_SELL_THROUGH, costPassthroughAskFloor } from "./profitabilityRules";
@@ -29,7 +29,7 @@ import {
   type ProducerInputReservation,
   finite,
   type ProductionPlan,
-  type CostPlusAskBasis,
+  type PriceFloorBasis,
   type QuoteVolumes,
   recentSoldOf,
   quoteVolumesExcept,
@@ -187,7 +187,10 @@ export function buildProducerInputOrders({
       const lane = laneFor(stock.commodity, stock.book);
       outputStockByLane.set(lane, (outputStockByLane.get(lane) ?? 0) + stock.units);
     }
-    const costs = recipeCostShares(plan.inputs, (recipe) => recipe.maximumUnitPrice);
+    const costs = recipeCostShares(
+      plan.inputs,
+      (recipe) => recipe.ordinaryUnitPrice ?? recipe.maximumUnitPrice
+    );
     let outputValue = 0;
     for (let i = 0; i < plan.outputs.length; i++) {
       const output = plan.outputs[i];
@@ -603,6 +606,8 @@ export function buildProducerInputOrders({
     internalPricing?: ProductionPlan["internalTransferPricing"];
     quote: Parameters<typeof quoteProducer>[0];
     openingQuote?: ReturnType<typeof quoteProducer>;
+    /** The owner's lowest price for this good; 0 = none. */
+    floorPrice: number;
     marketVariableUnitCost: number;
     markdown: { factor: number; reference: number };
     bracket?: { last: AskBracketReading | null };
@@ -611,8 +616,8 @@ export function buildProducerInputOrders({
   }> = [];
   /** Ask bracket each automatic offer was posted under, by offer id. */
   const askBrackets = new Map<string, AskBracket>();
-  /** Cost-plus basis of each cost-plus offer, by offer id. */
-  const costPlusAsks = new Map<string, CostPlusAskBasis>();
+  /** The owner's price floor behind each offer that has one, by offer id. */
+  const priceFloors = new Map<string, PriceFloorBasis>();
   for (const group of groupedSpend.values())
     requestedSpend.set(
       group.accountId,
@@ -878,32 +883,26 @@ export function buildProducerInputOrders({
         postureAnchor > 0
           ? postureAnchor
           : clearingUnitPrice;
-      // Cost-plus: last run's unit cost times (1 + markup), capped at the price
-      // ceiling, posted as a fixed price; no cost history asks the market.
-      // Retained stock of a good no longer made prices off its recorded cost.
-      const costPlusUnitCost =
-        p.costPlusUnitCostByOutput?.[lane] ??
-        (output.unitsPerOutput === 0 ? output.retainedUnitCost : undefined);
-      const costPlus =
-        output.policy.kind === "costPlus"
-          ? {
-              markup: output.policy.markup,
-              ...costPlusAsk({
-                unitCost: costPlusUnitCost,
-                markup: output.policy.markup,
-                marketUnitPrice: askBase ?? output.referenceUnitPrice,
-                ceilingUnitPrice:
-                  output.referenceUnitPrice *
-                  (input.shortageAsk?.maxMultiplier ?? SHORTAGE_ASK_DEFAULT_MAX_MULTIPLIER),
-              }),
-            }
-          : null;
       const offerId = `[${quotedId},"output",${quoteCommodity(output.commodity)}]`;
-      if (costPlus)
-        costPlusAsks.set(offerId, {
-          markup: costPlus.markup,
-          ...(costPlus.basis === "cost" ? { unitCost: costPlusUnitCost } : {}),
-          ...(costPlus.capped ? { capped: true as const } : {}),
+      // The owner's lowest price, off last run's cost of a unit. Stock the plant
+      // no longer makes reads its recorded cost; with no cost there is no floor.
+      const unitCost =
+        p.unitCostByOutput?.[lane] ??
+        (output.unitsPerOutput === 0 ? output.retainedUnitCost : undefined);
+      const floorPrice =
+        output.floorMarkup === undefined
+          ? 0
+          : priceFloor({
+              unitCost,
+              markup: output.floorMarkup,
+              ceilingUnitPrice:
+                output.referenceUnitPrice *
+                (input.shortageAsk?.maxMultiplier ?? SHORTAGE_ASK_DEFAULT_MAX_MULTIPLIER),
+            });
+      if (output.floorMarkup !== undefined)
+        priceFloors.set(offerId, {
+          markup: output.floorMarkup,
+          ...(floorPrice > 0 ? { unitCost } : {}),
         });
       const priorSoldForFloor = recentSold ?? priorBracket?.soldUnits;
       const priorOfferForFloor = priorOffer ?? priorBracket?.offeredUnits;
@@ -914,7 +913,7 @@ export function buildProducerInputOrders({
         priorOfferForFloor > 0 &&
         priorSoldForFloor / priorOfferForFloor < COST_FLOOR_RELEASE_SELL_THROUGH;
       const quoteInput = {
-        policy: costPlus ? ({ kind: "manual", unitPrice: costPlus.ask } as const) : output.policy,
+        policy: output.policy,
         referenceUnitPrice: output.referenceUnitPrice,
         ...(askBase != null ? { clearingUnitPrice: askBase } : {}),
         ...(postureAnchor != null ? { postureAnchorUnitPrice: postureAnchor } : {}),
@@ -940,8 +939,10 @@ export function buildProducerInputOrders({
       };
       const openingQuote =
         output.policy.kind === "automatic" ? undefined : quoteProducer(quoteInput);
-      const openingUnitPrice =
-        openingQuote?.unitPrice ?? finite(askBase ?? output.referenceUnitPrice, "manual price");
+      const openingUnitPrice = Math.max(
+        openingQuote?.unitPrice ?? finite(askBase ?? output.referenceUnitPrice, "manual price"),
+        floorPrice
+      );
       const cover = recentSold != null ? stockCover(stock, recentSold) : 0;
       pendingQuotes.push({
         lane,
@@ -955,8 +956,9 @@ export function buildProducerInputOrders({
           ? { homeShortageAsk: clearingUnitPrice * (1 + Math.min(0, output.policy.targetMarkup)) }
           : {}),
         markdown: {
-          // A cost-plus ask is the seller's own price: no stock markdown.
-          factor: costPlus ? 1 : markdownFactor(cover, { coverTurns: input.stockCoverTurns ?? 0 }),
+          factor: markdownFactor(cover, {
+            coverTurns: input.stockCoverTurns ? (output.holdTurns ?? input.stockCoverTurns) : 0,
+          }),
           reference: output.referenceUnitPrice,
         },
         offer: {
@@ -972,6 +974,7 @@ export function buildProducerInputOrders({
         },
         quote: quoteInput,
         openingQuote,
+        floorPrice,
         marketVariableUnitCost:
           output.unitsPerOutput > 0
             ? (marketVariablePerOutput * weight) / output.unitsPerOutput
@@ -1108,6 +1111,11 @@ export function buildProducerInputOrders({
     const homePrice = homePrices.get(homeKey(pending.offer));
     if (pending.homeShortageAsk != null && homePrice != null)
       postedPrice = Math.max(postedPrice, Math.min(pending.homeShortageAsk, homePrice));
+    if (pending.floorPrice > postedPrice) {
+      postedPrice = pending.floorPrice;
+      const floor = priceFloors.get(pending.offer.id);
+      if (floor) floor.held = true;
+    }
     const internalPrice = internalTransferUnitPrice({
       mode: pending.internalPricing?.mode,
       discount: pending.internalPricing?.discount,
@@ -1127,6 +1135,6 @@ export function buildProducerInputOrders({
     minorByPlan,
     proposedById,
     askBrackets,
-    costPlusAsks,
+    priceFloors,
   };
 }

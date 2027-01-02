@@ -8653,10 +8653,6 @@
       "longBlocks": 1,
       "narrativeLines": 0
     },
-    "src/lib/market/costPlusPricing/rules.ts": {
-      "longBlocks": 0,
-      "narrativeLines": 1
-    },
     "src/lib/market/featureFlag.ts": {
       "longBlocks": 0,
       "narrativeLines": 1

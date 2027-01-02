@@ -30,13 +30,22 @@ type AutopilotCorp = Pick<
   | "suspended"
 >;
 
-/** True when the turn should run this player corp through the autopilot brain. */
-export function isAutopilotRun(corp: AutopilotCorp): boolean {
-  if (!corp.autopilot) return false;
+/** True while a player is CEO of a private, trading corporation. */
+function playerRuns(corp: AutopilotCorp): boolean {
   if (corp.suspended === true) return false;
   if (corp.ceoVacant === true || corp.caretakerCeo) return false;
   if (corp.countryOwnerId != null || corp.isNationalized) return false;
   return corp.ceoType === "character" || corp.ceoType == null;
+}
+
+/** True when the turn should run this player corp through the autopilot brain. */
+export function isAutopilotRun(corp: AutopilotCorp): boolean {
+  return !!corp.autopilot && playerRuns(corp);
+}
+
+/** True when the turn should carry out this player corp's standing order to expand. */
+export function isExpansionRun(corp: AutopilotCorp & Pick<Corporation, "expansion">): boolean {
+  return (corp.expansion?.sharePct ?? 0) > 0 && playerRuns(corp);
 }
 
 export type AutopilotToggleError =

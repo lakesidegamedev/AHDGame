@@ -99,6 +99,7 @@ const LegacyProductProjects = dynamic(
     import("@/components/corporation/LegacyProductProjects").then((m) => m.LegacyProductProjects),
   { loading: () => null }
 );
+import type { CompanyControlsView } from "@/lib/corporations/queries/corporationDetail/companyControls";
 import type {
   CorporationDetail,
   CEO,
@@ -146,6 +147,8 @@ export interface InitialCorporationPayload {
   financials: Financials | null;
   sectors: SectorDetail[];
   balanceSheet: BalanceSheet | null;
+  /** The settings every site runs on. Sent to the CEO only. */
+  controls?: CompanyControlsView;
   financialFogOfWar?: FinancialFogMeta | null;
   defenceContracts?: CorporationDefenceView | null;
   ceoIsInactive?: boolean;
@@ -188,6 +191,7 @@ function useCorporationDetailPageContext(
   const [ceo, setCeo] = useState<CEO | null>(() => seeded?.ceo ?? null);
   const [financials, setFinancials] = useState<Financials | null>(() => seeded?.financials ?? null);
   const [sectors, setSectors] = useState<SectorDetail[]>(() => seeded?.sectors ?? []);
+  const [controls, setControls] = useState(() => seeded?.controls);
   const [balanceSheet, setBalanceSheet] = useState<BalanceSheet | null>(
     () => seeded?.balanceSheet ?? null
   );
@@ -403,6 +407,7 @@ function useCorporationDetailPageContext(
         setCeo(data.ceo);
         setFinancials(data.financials);
         setSectors(data.sectors);
+        setControls(data.controls);
         setBalanceSheet(data.balanceSheet);
         setFinancialFogOfWar(data.financialFogOfWar ?? null);
         setDefenceContracts(data.defenceContracts ?? null);
@@ -1163,6 +1168,7 @@ function useCorporationDetailPageContext(
       periodView,
       router,
       searchParams,
+      controls,
       sectors,
       sectorsMessage,
       setBondDefaultModalOpen,

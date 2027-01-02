@@ -82,11 +82,6 @@ import {
 import type { PoliticalMediaOrderForClearing } from "@/lib/politicalMedia/journal";
 import { isInstantAdSource } from "@/lib/politicalMedia/settlementMoves";
 import {
-  inputBasketCostIndex,
-  supportsCostPlusPricing,
-  validCostPlusBasis,
-} from "@/lib/market/costPlusPricing/rules";
-import {
   buildManufacturedSectorOutput,
   resizeMeasuredManufacturedUnits,
   scaleManufacturedSectorOutput,
@@ -614,21 +609,6 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
             : {}),
           corporationId: corpId,
           posture: typeof sector.pricingPosture === "number" ? sector.pricingPosture : null,
-          ...(market.plantsEnabled &&
-          market.explicitPlantCostsEnabled === true &&
-          supportsCostPlusPricing(sector.sectorType) &&
-          sector.pricingMode === "costPlus" &&
-          validCostPlusBasis(sector.costPlusCostBasis)
-            ? {
-                inputCostIndex: inputBasketCostIndex(
-                  rates.demand ?? {},
-                  lookups.reachableInputPriceRatiosByCountry?.get(sector.countryId ?? "US") ??
-                    lookups.priceRatioByCommodity
-                ),
-                inputCostShare: sector.costPlusCostBasis.inputCostShare,
-                fixedCostShare: sector.costPlusCostBasis.fixedCostShare,
-              }
-            : {}),
           // Lagged own fill for autoPosture's feedback loop (NPP/unowned only,
           // ignored when a player posture is posted).
           lastSoldFraction: typeof sector.soldFraction === "number" ? sector.soldFraction : null,

@@ -36,11 +36,6 @@ import {
 } from "@/lib/corporations/marketShare";
 import { isStrategyBuildSite } from "@/lib/corporations/sectorLocation";
 import { buildMarketContext } from "@/lib/market/marketContext";
-import {
-  hasFundedCostPlusReceipt,
-  supportsCostPlusPricing,
-  validCostPlusBasis,
-} from "@/lib/market/costPlusPricing/rules";
 import { isStorable } from "@/lib/market/inventory";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
 import {
@@ -238,9 +233,6 @@ export async function buildSectorDetailPlantsTier({
         ownSiteFraction?: number | null;
         clearingFactor: number | null;
         brandPostureNorm?: number | null;
-        costPlusEnabled?: boolean;
-        costPlusReady?: boolean;
-        pricingMode?: "market" | "costPlus";
       }
     | undefined;
   sectorCountryId: CountryId;
@@ -631,17 +623,6 @@ export async function buildSectorDetailPlantsTier({
       glideMode: governorConfig?.marketGovernorGlideMode,
       glideFloor: governorConfig?.marketGovernorGlideFloor,
     });
-    if (
-      pricing &&
-      (governorConfig?.explicitPlantCostsEnabled === true || isFundedWorld) &&
-      supportsCostPlusPricing(sector.sectorType)
-    ) {
-      pricing.costPlusEnabled = true;
-      pricing.costPlusReady =
-        validCostPlusBasis(sector.costPlusCostBasis) ||
-        hasFundedCostPlusReceipt(sector.producerSettlement);
-      pricing.pricingMode = sector.pricingMode === "costPlus" ? "costPlus" : "market";
-    }
     const ceoAcumen =
       (ceo as { stats?: { businessAcumen?: number } } | null)?.stats?.businessAcumen ??
       NEUTRAL_STAT;

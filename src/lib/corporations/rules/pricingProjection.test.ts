@@ -28,7 +28,6 @@ describe("projectPricingPosture", () => {
   it("reconciles row totals strictly to summary totals", () => {
     const res = projectPricingPosture({
       outputs: glutOutputs,
-      pricingMode: "market",
       posture: 0.2,
     });
     const sumSold = res.rows.reduce((s, r) => s + r.estSoldUnits, 0);
@@ -42,12 +41,10 @@ describe("projectPricingPosture", () => {
   it("drops unit sales and profit sharply when pricing +20% above a glutted market", () => {
     const base = projectPricingPosture({
       outputs: glutOutputs,
-      pricingMode: "market",
       posture: 0,
     });
     const high = projectPricingPosture({
       outputs: glutOutputs,
-      pricingMode: "market",
       posture: 0.2,
     });
     expect(high.totalEstSold).toBeLessThan(base.totalEstSold * 0.5);
@@ -61,7 +58,6 @@ describe("projectPricingPosture", () => {
       (posture) =>
         projectPricingPosture({
           outputs: glutOutputs,
-          pricingMode: "market",
           posture,
         }).totalEstSold
     );
@@ -70,27 +66,13 @@ describe("projectPricingPosture", () => {
     }
   });
 
-  it("projects Cost-plus fills first on high-margin sectors while warning via profit drop", () => {
-    const highMargin: PricingProjectionOutputInput[] = [
-      {
-        commodity: "consulting_services",
-        label: "Consulting Services",
-        marketUnitPrice: 132_861.54,
-        paidUnitPrice: 132_861.54,
-        unitCost: 24_120,
-        offeredUnits: 492,
-        soldUnits: 492,
-        bookDemandRatio: 1.04,
-      },
-    ];
-    const cp = projectPricingPosture({
-      outputs: highMargin,
-      pricingMode: "costPlus",
-      posture: 0.1,
+  it("tests a given price instead of the target when one is sent", () => {
+    const [machinery] = glutOutputs;
+    const held = projectPricingPosture({
+      outputs: [{ ...machinery, askUnitPrice: 18_000 }],
+      posture: 0,
     });
-    expect(cp.totalFillPct).toBeCloseTo(100, 1);
-    expect(cp.totalEstProfit).toBeGreaterThan(0);
-    expect(cp.profitDiff).toBeLessThan(0);
-    expect(cp.avgPriceRatio).toBeLessThan(0.25);
+    expect(held.rows[0].newAsk).toBe(18_000);
+    expect(held.totalEstSold).toBeLessThan(machinery.soldUnits);
   });
 });

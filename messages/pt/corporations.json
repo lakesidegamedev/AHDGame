@@ -235,7 +235,6 @@
       "advertisingCampaignsLabel": "Campanhas publicitárias contabilizadas",
       "advertisingCampaignsValue": "{units}/dia (fator {factor})",
       "mediaAdvertisingExplanation": "As unidades de mídia medem a atividade total de audiência. O mercado publicitário pode aplicar limites adicionais.",
-      "activeCapacity": "Manter {percent}% da capacidade ativa",
       "recoveryExplanation": "Estacione capacidade excedente mantendo uma operação menor ativa. Plantas estacionadas pagam manutenção reduzida. Você mantém as plantas e pode reabri-las gratuitamente. Produção, equipe e manutenção se ajustam no próximo turno; compromissos de fornecimento continuam valendo.",
       "activePlants": "Cerca de {active, number} de {total, number} {total, plural, one {planta} other {plantas}} operando",
       "coldCost": "Manutenção da capacidade estacionada: {amount}/turno",
@@ -469,19 +468,6 @@
         "households": "Depósitos de famílias: {amount}. Registrados como saldo combinado, sem nomes individuais."
       }
     },
-    "bulkWages": {
-      "label": "Multiplicador salarial",
-      "hint": "1,0 é o salário-base. Defina salários para este país e grupo setorial. Mínimos legais e pisos negociados continuam valendo.",
-      "preview": "Prévia dos salários",
-      "confirm": "Aplicar salários",
-      "failed": "Não foi possível atualizar os salários. Tente novamente.",
-      "noHoldings": "Nenhuma participação correspondente.",
-      "saved": "Salários atualizados para {count, plural, one {# participação} other {# participações}}.",
-      "cost": "{count, plural, one {# participação} other {# participações}}: folha estimada {current} → {projected} por turno (mudança {delta}).",
-      "estimate": "Estimativa baseada na última folha registrada, ajustes salariais atuais e pisos de acordos ativos. Produção, multiplicadores de mínimo, prêmios sindicais e outros custos ficam constantes. Custos reais podem diferir.",
-      "protected": "{count, plural, one {# participação permanece protegida} other {# participações permanecem protegidas}} por um piso salarial negociado maior.",
-      "missing": "Dados de custo indisponíveis para {count, plural, one {# participação} other {# participações}}. Elas ficam fora da estimativa, mas receberão o ajuste salarial."
-    },
     "supplyBoard": {
       "title": "Ofertas abertas de fornecimento",
       "intro": "Encontre um parceiro comercial ou anuncie o que deseja comprar ou vender. Uma oferta publicada é firme: aceitá-la inicia um contrato vinculante nos termos listados para qualquer quantidade restante. Para mudar os termos antes, negocie em privado.",
@@ -530,13 +516,6 @@
       "cancel": "Cancelar",
       "previous": "Anterior",
       "next": "Próximo"
-    },
-    "costPlusPricing": {
-      "marketMode": "Preço de mercado",
-      "costPlusMode": "Custo mais margem",
-      "notReady": "Disponível após um turno produtivo registrar custos operacionais",
-      "explanation": "Seu preço pedido é o custo operacional por unidade produzida na última rodada (insumos pagos, salários e contas do local) mais sua margem, limitado a 3x o preço de referência. Até liquidar uma rodada, você pede o preço de mercado. Estoque não vendido não é remarcado. Concorrentes mais baratos vendem primeiro; sobra pode gerar prejuízo.",
-      "saved": "Preço por custo operacional definido com margem de {markup}."
     },
     "loanFees": {
       "fee": "Taxa de originação (1%)",

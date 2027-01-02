@@ -39,6 +39,8 @@ export interface PricingProjectionOutputInput {
   bookDemandRatio?: number | null;
   /** Competing offers in the same reachable book (grouped by price). */
   rivals?: readonly RivalOfferBucket[];
+  /** The price to test. Absent tests the market price moved by `posture`. */
+  askUnitPrice?: number;
   /** This company's preference factor from brand/quality (default 1). */
   sellerFactor?: number;
 }
@@ -176,12 +178,10 @@ function projectOutputSoldUnits(
 
 export function projectPricingPosture(input: {
   outputs: readonly PricingProjectionOutputInput[];
-  pricingMode: "market" | "costPlus";
   posture: number | null;
 }): PricingProjectionSummary {
-  const isBaseline =
-    input.pricingMode === "market" && (input.posture === null || Math.abs(input.posture) < 1e-6);
-  const markup = input.posture ?? (input.pricingMode === "costPlus" ? 0.1 : 0);
+  const isBaseline = input.posture === null || Math.abs(input.posture) < 1e-6;
+  const markup = input.posture ?? 0;
 
   const rows: PricingProjectionRow[] = [];
   let totalOffered = 0;
@@ -203,10 +203,7 @@ export function projectPricingPosture(input: {
         : null;
     if (unitCost != null) hasUnitCosts = true;
 
-    const newAsk =
-      input.pricingMode === "costPlus" && unitCost != null && unitCost > 0
-        ? unitCost * (1 + markup)
-        : out.marketUnitPrice * (1 + markup);
+    const newAsk = out.askUnitPrice ?? out.marketUnitPrice * (1 + markup);
 
     const lastFill = offered > 0 ? lastSold / offered : 1;
     const demandRatio =
@@ -218,7 +215,10 @@ export function projectPricingPosture(input: {
           ? 1.02
           : Math.max(0.25, lastFill);
 
-    const estSold = isBaseline ? lastSold : projectOutputSoldUnits(out, newAsk, demandRatio);
+    const estSold =
+      isBaseline && out.askUnitPrice === undefined
+        ? lastSold
+        : projectOutputSoldUnits(out, newAsk, demandRatio);
     const fillPct = offered > 0 ? (estSold / offered) * 100 : 0;
     const unitDelta = estSold - lastSold;
     const unitDeltaPct = lastSold > 0 ? (unitDelta / lastSold) * 100 : 0;

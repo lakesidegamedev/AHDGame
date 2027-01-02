@@ -149,7 +149,7 @@ describe("corporation producer market phase", () => {
           unitsPerOutput: 0,
           referenceUnitPrice: 9,
           retainedUnitCost: 2,
-          policy: { kind: "costPlus", markup: 0.5 },
+          policy: { kind: "manual", unitPrice: 3 },
           storable: true,
         },
       ];

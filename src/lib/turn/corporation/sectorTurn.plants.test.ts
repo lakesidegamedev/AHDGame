@@ -397,13 +397,8 @@ describe("funded receipt sector accounting", () => {
   it.each([
     ["active", { capitalStock: 1000, plantsStartTurn: 900 }, false],
     [
-      "costPlus",
-      {
-        capitalStock: 1000,
-        plantsStartTurn: 900,
-        pricingMode: "costPlus",
-        costPlusCostBasis: { inputCostShare: 0.3, fixedCostShare: 0.2, turn: 999 },
-      },
+      "lowest price",
+      { capitalStock: 1000, plantsStartTurn: 900, priceFloorMarkup: 0, pricingPosture: 0.1 },
       false,
     ],
     ["mothballed", { capitalStock: 1000, plantsStartTurn: 900, mothballed: true }, false],

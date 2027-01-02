@@ -85,9 +85,8 @@ export {
   PRICING_POSTURE_MIN,
   PRICING_POSTURE_MAX,
   clampPricingPosture,
-  costPlusPriceFactor,
-} from "./costPlusPricing/rules";
-import { clampPricingPosture, costPlusPriceFactor } from "./costPlusPricing/rules";
+} from "./sellerPricing/rules";
+import { clampPricingPosture } from "./sellerPricing/rules";
 
 /**
  * Quality → premium pricing coupling (Package B, qualityPremiumPricingEnabled).
@@ -437,14 +436,6 @@ export function computeClearingFactors(args: {
         posture,
         realUnits: plantsUnits != null,
         ...(contractFillUnits != null ? { contractFillUnits } : {}),
-        ...(s.inputCostIndex !== undefined
-          ? {
-              quotedPosture:
-                costPlusPriceFactor(s.inputCostIndex, posture, s.inputCostShare, s.fixedCostShare) /
-                  realizedPriceFor(commodity, s.sectorId) -
-                1,
-            }
-          : {}),
       });
     }
   }
@@ -473,9 +464,6 @@ export function computeClearingFactors(args: {
         if (!corpId || !isDumpingGuarded(soldByCorp.get(guardKey(corpId)) ?? 0, worldSupply))
           continue;
         seller.posture = guardedPricingPosture(seller.posture, true);
-        if (seller.quotedPosture !== undefined) {
-          seller.quotedPosture = guardedPricingPosture(seller.quotedPosture, true);
-        }
         postureBySector.set(seller.id, seller.posture);
       }
     }
@@ -770,9 +758,6 @@ export function computeClearingFactors(args: {
                 quality:
                   sourceBySector.get(s.sectorId)?.productQualityByCommodity?.[commodity] ??
                   sourceBySector.get(s.sectorId)?.outputQuality,
-                inputCostIndex: sourceBySector.get(s.sectorId)?.inputCostIndex,
-                inputCostShare: sourceBySector.get(s.sectorId)?.inputCostShare,
-                fixedCostShare: sourceBySector.get(s.sectorId)?.fixedCostShare,
               }) / realizedPriceOf(s.sectorId),
           }));
           const forecastSellerById = new Map(forecastSellers.map((s) => [s.sectorId, s]));
@@ -1193,7 +1178,6 @@ export function computeClearingFactors(args: {
     let rateSum = 0;
     let factorSum = 0;
     let soldSum = 0;
-    let quotedPostureSum = 0;
     const posture = postureBySector.get(s.sectorId) ?? 0;
     // Quality → premium: only a positive (premium) posture is quality-scaled,
     // and only when the caller opted in with a finite quality. The base price
@@ -1255,15 +1239,12 @@ export function computeClearingFactors(args: {
         priceLeg,
         qualityPremiumEnabled: args.qualityPremiumEnabled,
         quality,
-        inputCostIndex: s.inputCostIndex,
-        inputCostShare: s.inputCostShare,
-        fixedCostShare: s.fixedCostShare,
       });
       const internalUnits = internalUnitsByCommodity.get(commodity)?.get(s.sectorId) ?? 0;
       const offeredUnits = offeredUnitsByCommodity.get(commodity)?.get(s.sectorId) ?? 0;
       const internalSold =
         offeredUnits > 0 ? Math.min(sold, (internalUnits / offeredUnits) * availability) : 0;
-      // Group units realize exactly the benchmark, without posture, quality or cost-plus markup.
+      // Group units realize exactly the benchmark, without posture or quality.
       const groupFraction =
         (groupFractionByCommodity.get(commodity)?.get(s.sectorId) ?? 0) * availability;
       const revenueFactor =
@@ -1273,7 +1254,6 @@ export function computeClearingFactors(args: {
       rateSum += weight;
       factorSum += weight * revenueFactor;
       revenueWeightByCommodity[commodity] = weight * revenueFactor;
-      quotedPostureSum += weight * (offerFactor / priceLeg - 1);
       soldSum += weight * sold;
       soldByCommodity[commodity] = sold;
       const blocked =
@@ -1316,7 +1296,7 @@ export function computeClearingFactors(args: {
       ...(blockedSum > 0
         ? { regulationBlockedFraction: blockedSum / rateSum, regulationBlockedByCommodity }
         : {}),
-      effectivePosture: s.inputCostIndex !== undefined ? quotedPostureSum / rateSum : posture,
+      effectivePosture: posture,
       offerFactorByCommodity,
       ...(Object.keys(revenueShareByCommodity).length > 0 ? { revenueShareByCommodity } : {}),
       ...(s.productProjectId

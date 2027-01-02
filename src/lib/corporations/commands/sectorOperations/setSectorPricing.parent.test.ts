@@ -48,8 +48,7 @@ const sector = {
   countryId: "US",
   stateId: "US-WY",
   sectorType: "real_estate",
-  pricingMode: "costPlus",
-  pricingPosture: 0,
+  pricingPosture: 0.2,
 };
 
 async function wire(callerUserId: ObjectId, directingParent: ObjectId | null) {
@@ -98,39 +97,31 @@ describe("parent-directed sector pricing", () => {
   it("lets the controlling parent's CEO override pricing and stamps protection turns", async () => {
     await wire(PARENT_CEO_USER, PARENT_ID);
     const { setSectorPricing } = await import("./setSectorPricing");
-    const res = await setSectorPricing(request({ pricingPosture: 0, pricingMode: "market" }), {
-      params,
-    });
+    const res = await setSectorPricing(request({ target: 10 }), { params });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { pricingProtectedUntilTurn?: number };
     expect(body.pricingProtectedUntilTurn).toBe(
       CURRENT_TURN + PARENT_DIRECTED_PRICING_PROTECTION_TURNS
     );
     const set = sectorSet();
-    expect(set.pricingMode).toBe("market");
-    expect(set.pricingPosture).toBe(0);
+    expect(set.pricingPosture).toBe(0.1);
     expect(set.parentDirectedPricing).toEqual({
       byCorporationId: PARENT_ID,
       byUserId: PARENT_CEO_USER,
-      pricingMode: "market",
-      pricingPosture: 0,
+      pricingPosture: 0.1,
       atTurn: CURRENT_TURN,
       untilTurn: CURRENT_TURN + PARENT_DIRECTED_PRICING_PROTECTION_TURNS,
     });
   });
 
-  it("supports switching back to automatic market pricing with parent protection", async () => {
+  it("supports going back to the market price with parent protection", async () => {
     await wire(PARENT_CEO_USER, PARENT_ID);
     const { setSectorPricing } = await import("./setSectorPricing");
-    const res = await setSectorPricing(
-      request({ pricingPosture: null, pricingMode: "market", autoPricingStance: "balanced" }),
-      { params }
-    );
+    const res = await setSectorPricing(request({ target: 0 }), { params });
     expect(res.status).toBe(200);
     expect(sectorSet().parentDirectedPricing).toEqual({
       byCorporationId: PARENT_ID,
       byUserId: PARENT_CEO_USER,
-      pricingMode: "market",
       pricingPosture: null,
       atTurn: CURRENT_TURN,
       untilTurn: CURRENT_TURN + PARENT_DIRECTED_PRICING_PROTECTION_TURNS,
@@ -140,9 +131,7 @@ describe("parent-directed sector pricing", () => {
   it("refuses a shareholder that does not control the subsidiary", async () => {
     await wire(new ObjectId(), null);
     const { setSectorPricing } = await import("./setSectorPricing");
-    const res = await setSectorPricing(request({ pricingPosture: 0, pricingMode: "market" }), {
-      params,
-    });
+    const res = await setSectorPricing(request({ target: 10 }), { params });
     expect(res.status).toBe(403);
     expect(db.collectionMocks.corporateSectors.findOne).not.toHaveBeenCalled();
     expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
@@ -151,9 +140,7 @@ describe("parent-directed sector pricing", () => {
   it("keeps the subsidiary's own CEO path unstamped", async () => {
     await wire(SUB_CEO_USER, PARENT_ID);
     const { setSectorPricing } = await import("./setSectorPricing");
-    const res = await setSectorPricing(request({ pricingPosture: 0.1, pricingMode: "market" }), {
-      params,
-    });
+    const res = await setSectorPricing(request({ target: 10 }), { params });
     expect(res.status).toBe(200);
     const { directingParentCorporationId } =
       await import("@/lib/corporations/subsidiaries/authorization");

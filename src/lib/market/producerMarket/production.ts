@@ -232,12 +232,6 @@ export function advanceProducerEconomy(
       finite(output.unitsPerOutput, "output recipe");
       finite(output.referenceUnitPrice, "reference price");
       if (output.retainedUnitCost != null) finite(output.retainedUnitCost, "retained quote cost");
-      if (
-        output.unitsPerOutput === 0 &&
-        output.policy.kind === "costPlus" &&
-        output.retainedUnitCost == null
-      )
-        throw new Error("Retained cost-plus stock requires a recorded unit cost");
     }
     for (const stock of p.outputStock) {
       finite(stock.units, "output stock");
@@ -542,7 +536,7 @@ export function advanceProducerEconomy(
     minorByPlan,
     proposedById,
     askBrackets,
-    costPlusAsks,
+    priceFloors,
   } = buildProducerInputOrders({
     openingInputs,
     plansById: validatedPlans,
@@ -1358,7 +1352,7 @@ export function advanceProducerEconomy(
       input,
       postedOffers,
       askBrackets,
-      costPlusAsks,
+      priceFloors,
       plans,
       internalAccountingAccounts,
       physicalMaximum,

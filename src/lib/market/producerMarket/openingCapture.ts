@@ -278,7 +278,6 @@ export async function captureProducerOpening(
             (commodity) => (finalStrategy.supply as Record<string, number>)[commodity] > 0
           ),
           producerQuotes: sector.producerQuotes,
-          pricingMode: sector.pricingMode,
           pricingPosture: sector.pricingPosture,
           outputs,
         };
@@ -409,7 +408,6 @@ async function captureSource(db: import("mongodb").Db) {
     inventoryUnits: 1,
     inventoryValueAnchor: 1,
     producerQuotes: 1,
-    pricingMode: 1,
     pricingPosture: 1,
   } as const;
   const all = <T extends Document>(collection: Collection<T>, maxTimeMS = 30_000) =>

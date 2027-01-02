@@ -1,5 +1,4 @@
-/** Open-market quotes apply quality premiums and optional cost-plus pricing; group units use the benchmark. */
-import { costPlusPriceFactor } from "../costPlusPricing/rules";
+/** Open-market quotes apply quality premiums; group units use the benchmark. */
 export const QUALITY_PREMIUM_REF = 50;
 /** Slope: how far a full-scale quality swing (0…100) moves the premium multiplier. */
 export const QUALITY_PREMIUM_STRENGTH = 0.3;
@@ -24,16 +23,11 @@ export function offerPriceFactor(input: {
   priceLeg: number;
   qualityPremiumEnabled?: boolean;
   quality?: number | null;
-  inputCostIndex?: number;
-  inputCostShare?: number;
-  fixedCostShare?: number;
 }): number {
   const mult =
     input.qualityPremiumEnabled && input.posture > 0 && input.quality != null
       ? qualityPremiumMultiplier(input.quality)
       : 1;
   const premium = input.posture > 0 ? input.posture * mult : input.posture;
-  return input.inputCostIndex !== undefined
-    ? costPlusPriceFactor(input.inputCostIndex, premium, input.inputCostShare, input.fixedCostShare)
-    : (1 + premium) * input.priceLeg;
+  return (1 + premium) * input.priceLeg;
 }

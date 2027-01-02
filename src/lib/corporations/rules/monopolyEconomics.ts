@@ -109,6 +109,6 @@ export function assessMonopolyEconomics(input: MonopolyAssessmentInput): Monopol
     operatingCostMultiplier: 1,
     rdBreakthroughMultiplier: 1,
     antitrustPressure: 0,
-    summary: "Competitive market: efficiency and smart pricing decide margins.",
+    summary: "Competitive market: efficiency and careful pricing decide margins.",
   };
 }

@@ -98,6 +98,8 @@ export function isOperatingSectorType(value: unknown): value is OperatingSectorT
  * Maximum dividend rate (%). CEOs cannot set above this; turn processing clamps existing values.
  */
 export const MAX_DIVIDEND_RATE = 25;
+/** How long a dividend change stands before the next one. */
+export const DIVIDEND_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 
 /** Maximum growth rate a player can set (% per game year) */
 export const MAX_GROWTH_RATE = 15.0;

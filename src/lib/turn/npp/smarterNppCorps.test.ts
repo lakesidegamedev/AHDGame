@@ -79,12 +79,12 @@ describe("smarter NPP corporation behavior", () => {
   });
 
   it("clears severe gluts faster, defends unprofitable healthy-demand sites, and captures severe shortages", () => {
-    // Severe glut: exits costPlus and steps down 2x faster
+    // Severe glut: drops its lowest price and steps down 2x faster
     const glut = decideNppSectorPricing({
       sectorType: "manufacturing",
       mothballed: false,
       currentPosture: 0.06,
-      currentMode: "costPlus",
+      currentFloorMarkup: 0,
       soldShare: 0.25,
       outputShortageScore: 0.85,
       inputPressure: 1.0,
@@ -92,15 +92,14 @@ describe("smarter NPP corporation behavior", () => {
       pricingStepScale: 1,
     });
     expect(glut.changed).toBe(true);
-    expect(glut.nextMode).toBe("market");
-    expect(glut.nextPosture).toBe(0.02);
+    expect(glut.floorMarkup).toBeUndefined();
+    expect(glut.posture).toBe(0.02);
 
-    // Losing money despite strong demand: engages costPlus and lifts negative posture
+    // Losing money despite strong demand: stops selling below cost and lifts a low target
     const bleed = decideNppSectorPricing({
       sectorType: "manufacturing",
       mothballed: false,
       currentPosture: -0.06,
-      currentMode: "market",
       soldShare: 0.9,
       outputShortageScore: 1.0,
       inputPressure: 1.02,
@@ -108,15 +107,14 @@ describe("smarter NPP corporation behavior", () => {
       pricingStepScale: 1,
     });
     expect(bleed.changed).toBe(true);
-    expect(bleed.nextMode).toBe("costPlus");
-    expect(bleed.nextPosture).toBe(-0.04);
+    expect(bleed.floorMarkup).toBe(0);
+    expect(bleed.posture).toBe(-0.04);
 
     // Severe shortage: steps up faster (+0.03 at full scale)
     const shortage = decideNppSectorPricing({
       sectorType: "manufacturing",
       mothballed: false,
       currentPosture: 0.02,
-      currentMode: "market",
       soldShare: 0.99,
       outputShortageScore: 1.5,
       inputPressure: 1.0,
@@ -124,7 +122,7 @@ describe("smarter NPP corporation behavior", () => {
       pricingStepScale: 1,
     });
     expect(shortage.changed).toBe(true);
-    expect(shortage.nextPosture).toBe(0.05);
+    expect(shortage.posture).toBe(0.05);
   });
 
   it("graduates harvest and defend corps back to expand once strong headroom reopens", () => {

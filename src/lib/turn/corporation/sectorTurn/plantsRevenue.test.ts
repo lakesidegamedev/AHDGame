@@ -268,7 +268,7 @@ describe("resolvePlantsRevenue — governor bounds + P3b legs (#588)", () => {
   });
 });
 
-describe("absolute cost-plus quotes", () => {
+describe("output from the latest sales", () => {
   it("uses fresh blended sales rather than stale per-leg fills when clearing has no leg detail", () => {
     const original = input();
     const result = resolvePlantsRevenue(
@@ -421,25 +421,6 @@ describe("absolute cost-plus quotes", () => {
       expect(result.producedUnits).toBeCloseTo(150);
     }
   );
-
-  it("settles the offered price during the ramp", () => {
-    const plain = resolvePlantsRevenue(
-      input({
-        costPlusPricingEnabled: true,
-        clearingEnabled: true,
-        clearingFactor: 1.4,
-        clearingStartTurn: CURRENT_TURN,
-        plantsStartTurn: CURRENT_TURN,
-        techEffects: { outputRateMult: {} },
-      })
-    );
-    // The posted price is not blended or clamped by the governor.
-    expect(plain.clearingRevenueLeg).toBe(1.4);
-    expect(plain.marketHourlyRevenue).toBeCloseTo(
-      ((plain.producedUnits * 10) / TURNS_PER_DAY) * 1.4,
-      8
-    );
-  });
 });
 
 describe("governor anchor carries output-per-capacity gains (ticket 1498)", () => {

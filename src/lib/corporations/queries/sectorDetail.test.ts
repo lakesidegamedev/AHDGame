@@ -57,11 +57,10 @@ describe("getCorporationSectorDetail", () => {
       const data = await response.json();
 
       expect(response.status).toBe(200);
-      expect(db.collectionMocks.corporateSectors.findOne).toHaveBeenNthCalledWith(
-        1,
-        { _id: sectorId, corporationId },
-        { projection: enabled ? {} : { pricingMode: 0, costPlusCostBasis: 0 } }
-      );
+      expect(db.collectionMocks.corporateSectors.findOne).toHaveBeenNthCalledWith(1, {
+        _id: sectorId,
+        corporationId,
+      });
       expect(db.collectionMocks.corporations.findOne).toHaveBeenNthCalledWith(
         1,
         { sequentialId: 6 },
@@ -981,7 +980,7 @@ describe("getCorporationSectorDetail with a euro-country sibling", () => {
     ).toBe(false);
   });
 
-  it("exposes pricing asks, mode, and pricingProtectedUntilTurn to a directing parent CEO on funded worlds", async () => {
+  it("exposes pricing asks, the price settings, and pricingProtectedUntilTurn to a directing parent CEO on funded worlds", async () => {
     const parentId = new ObjectId();
     const subId = new ObjectId();
     const parentCeoUserId = new ObjectId();
@@ -1020,13 +1019,12 @@ describe("getCorporationSectorDetail with a euro-country sibling", () => {
       countryId: "US",
       sectorType: "real_estate",
       revenue: 1_000_000,
-      pricingMode: "costPlus",
-      pricingPosture: 0,
+      priceFloorMarkup: 0.05,
+      pricingPosture: 0.1,
       parentDirectedPricing: {
         byCorporationId: parentId,
         byUserId: parentCeoUserId,
-        pricingMode: "market",
-        pricingPosture: 0,
+        pricingPosture: 0.1,
         atTurn: 968,
         untilTurn: 1016,
       },
@@ -1068,16 +1066,15 @@ describe("getCorporationSectorDetail with a euro-country sibling", () => {
     const data = await response.json();
 
     expect(response.status).toBe(200);
-    expect(db.collectionMocks.corporateSectors.findOne).toHaveBeenNthCalledWith(
-      1,
-      { _id: sectorId, corporationId: subId },
-      { projection: {} }
-    );
+    expect(db.collectionMocks.corporateSectors.findOne).toHaveBeenNthCalledWith(1, {
+      _id: sectorId,
+      corporationId: subId,
+    });
     expect(data.parentDirection).toMatchObject({
       parentName: "Parent Corp",
       pricingProtectedUntilTurn: 1016,
     });
-    expect(data.pricing.pricingMode).toBe("costPlus");
+    expect(data.pricing.setting).toMatchObject({ target: 10, floor: 5, inputs: "normal" });
     expect(data.pricing.asks).toHaveLength(1);
     expect(data.pricing.asks[0].askingUnitPrice).toBe(1200);
   });

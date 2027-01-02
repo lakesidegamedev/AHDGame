@@ -478,6 +478,7 @@ export async function loadSectorDetailContext({
     allCorpSectors,
     shouldRedact,
     publicFinancialFog,
+    isInsider,
     adminView: isAdminOnlyView(corporation, user ?? null, { isParentCeo }),
     ceo,
     corporationFxRate,

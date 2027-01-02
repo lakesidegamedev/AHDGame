@@ -90,7 +90,6 @@ export async function applyProducerOpening(
         firstSettlementTurn: plan.firstSettlementTurn,
         reconciliation: plan.reconciliation,
         nonCashOpeningAdjustments: plan.nonCashOpeningAdjustments,
-        openingQuoteAdjustments: plan.openingQuoteAdjustments,
         protectedImages: plan.protectedImages,
         startedAt: new Date(),
       },

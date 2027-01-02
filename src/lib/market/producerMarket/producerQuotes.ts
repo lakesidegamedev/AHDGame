@@ -1270,9 +1270,7 @@ export { nonNegative };
 export const compareId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export type ProducerQuotePolicy =
-  | { kind: "manual"; unitPrice: number }
-  | { kind: "costPlus"; markup: number }
-  | { kind: "automatic"; targetMarkup: number };
+  { kind: "manual"; unitPrice: number } | { kind: "automatic"; targetMarkup: number };
 
 /** Quote policy selects an asking price only; all policies settle identically. */
 /** Share of the best expected profit a buyer tie-break may give up for more reachable demand. */
@@ -1346,14 +1344,7 @@ export function quoteProducer(input: {
   const units = nonNegative(input.offeredUnits, "offered units");
   const breakEven = units > 0 ? variable + fixed / units : null;
   if (input.priceOnly && input.policy.kind !== "automatic") {
-    let unitPrice: number;
-    if (input.policy.kind === "manual") {
-      unitPrice = nonNegative(input.policy.unitPrice, "manual price");
-    } else {
-      if (!Number.isFinite(input.policy.markup) || input.policy.markup < -1)
-        throw new Error("Invalid target markup");
-      unitPrice = (breakEven ?? reference) * (1 + input.policy.markup);
-    }
+    const unitPrice = nonNegative(input.policy.unitPrice, "manual price");
     return { unitPrice, breakEvenUnitPrice: breakEven, expectedSoldUnits: 0, expectedProfit: 0 };
   }
   const demandVolumes = priceVolumes(
@@ -1383,9 +1374,8 @@ export function quoteProducer(input: {
   };
   if (input.policy.kind === "manual")
     return estimate(nonNegative(input.policy.unitPrice, "manual price"));
-  const markup = input.policy.kind === "costPlus" ? input.policy.markup : input.policy.targetMarkup;
+  const markup = input.policy.targetMarkup;
   if (!Number.isFinite(markup) || markup < -1) throw new Error("Invalid target markup");
-  if (input.policy.kind === "costPlus") return estimate((breakEven ?? reference) * (1 + markup));
   // An automatic seller prices off the market, never above what buyers paid last
   // turn plus its markup. The estimate treats every bid as reachable, so a
   // far-away ceiling in a short book looked like the best ask. The reference

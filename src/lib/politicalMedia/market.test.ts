@@ -5,7 +5,6 @@ import {
   type SectorClearingResult,
 } from "@/lib/market/clearing";
 import type { CommodityType } from "@/lib/constants/commodities";
-import { costPlusPriceFactor } from "@/lib/market/costPlusPricing/rules";
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";
 import { settlePoliticalAdMarket, type PoliticalAdClearingOffer } from "./market";
 import { mediaAudienceAccessLimitUnitsByOutlet } from "@/lib/mediaRegulation/rules";
@@ -328,29 +327,26 @@ describe("settlePoliticalAdMarket", () => {
     expect(result.sellerPayoutLocalByCorpId.get("corp-1")).toBe(125);
   });
 
-  it("uses the exact per-commodity quote from real cost-plus clearing", () => {
-    const costPlusInput: SectorClearingInput = {
+  it("uses the exact per-commodity quote from real clearing", () => {
+    const pricedInput: SectorClearingInput = {
       ...input,
       revenue: 2_400,
       supplyRates: { advertising: 1 },
-      inputCostIndex: 1.2,
-      inputCostShare: 0.8,
-      fixedCostShare: 0.2,
       outputQuality: 100,
       posture: 0.1,
     };
     const realClearing = computeClearingFactors({
-      sectors: [costPlusInput],
+      sectors: [pricedInput],
       balances: new Map([["advertising", { supply: 10, demand: 5 }]]),
       priceRatioByCommodity: new Map([["advertising", 1.5]]),
       basePrices: { advertising: 240 } as Record<CommodityType, number>,
     });
     const realResult = realClearing.get("sector-1")!;
-    const expectedOfferFactor = costPlusPriceFactor(1.2, 0.1, 0.8, 0.2);
+    const expectedOfferFactor = realResult.offerFactorByCommodity!.advertising!;
     const expected = (240 * expectedOfferFactor) / TURNS_PER_DAY;
     const pricedOffer = {
       ...offer,
-      input: costPlusInput,
+      input: pricedInput,
       clearing: realResult,
       basePrice: 240,
       offeredUnits: 10,
@@ -358,7 +354,7 @@ describe("settlePoliticalAdMarket", () => {
     const result = settlePoliticalAdMarket({
       orders: [
         {
-          orderId: "cost-plus",
+          orderId: "priced",
           countryId: "US",
           stateId: "CA",
           createdTurn: 12,
@@ -372,8 +368,8 @@ describe("settlePoliticalAdMarket", () => {
       turn: 12,
     });
 
-    expect(realResult.effectivePosture).not.toBeCloseTo(0.1, 4);
-    expect(realResult.offerFactorByCommodity?.advertising).toBeCloseTo(expectedOfferFactor, 10);
+    // The offer carries the seller's target, so the buyer pays more than the base price.
+    expect(expectedOfferFactor).toBeGreaterThan(1);
     expect(result.allocations[0]?.deliveredUnits).toBeCloseTo(5, 10);
     expect(result.allocations[0]?.sellers[0]?.amountAnchor).toBeCloseTo(expected * 5, 10);
   });

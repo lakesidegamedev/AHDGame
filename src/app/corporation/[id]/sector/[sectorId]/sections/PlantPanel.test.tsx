@@ -369,7 +369,7 @@ describe("PlantPanel workforce", () => {
     );
 
     expect(screen.queryByRole("button", { name: /Open more depots/i })).toBeNull();
-    expect(screen.getByRole("button", { name: /Mothball \(0%\)/i })).toBeTruthy();
+    expect(screen.getByRole("slider", { name: "Plants running" })).toBeTruthy();
     fireEvent.mouseEnter(screen.getByLabelText("About Wear and tear"));
     expect(screen.getByText(/About 9\.8 depots wear down each turn \(235\/day\)/)).toBeTruthy();
   });

@@ -6,7 +6,6 @@ const stamp = (untilTurn: number) => ({
   parentDirectedPricing: {
     byCorporationId: new ObjectId(),
     byUserId: new ObjectId(),
-    pricingMode: "market" as const,
     pricingPosture: 0,
     atTurn: untilTurn - 48,
     untilTurn,
