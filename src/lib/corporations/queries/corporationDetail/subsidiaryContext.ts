@@ -383,7 +383,6 @@ export async function loadSubsidiaryContext(
       : null;
   const activeFloorPct = activeParentDividendFloorPct({
     parentDividendFloorPct: corporation.parentDividendFloorPct,
-    parentAutoFund: corporation.parentAutoFund,
     parentDividendFloorSetByCorpId: corporation.parentDividendFloorSetByCorpId,
     controllingParent,
     maxRate: MAX_DIVIDEND_RATE,
