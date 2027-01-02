@@ -1,37 +1,10 @@
 #!/bin/sh
-# Fast checks that fail CI most often and take seconds locally: the file size
-# and module boundary audit, the comment, double cast and data access ratchets,
-# changelog entry format, and formatting of the files this branch changed.
-# Typecheck, tests and the slower hygiene ratchet stay in CI.
+# About a minute: every architecture rule, then types, lint and formatting of
+# the files this branch changed and the files that import them. The whole
+# project, the tests and the build stay in CI.
 # Skip once with `git push --no-verify`.
 
-base=$(git merge-base HEAD origin/development 2>/dev/null || git merge-base HEAD '@{upstream}' 2>/dev/null)
-
-echo "pre-push: architecture audit"
-node scripts/architecture-audit.mjs > /dev/null || {
-  echo "pre-push: architecture audit failed. Run: node scripts/architecture-audit.mjs"
+node scripts/ci/check-changed.mjs || {
+  echo "pre-push: fix what failed above. Run again with: npm run check:changed"
   exit 1
 }
-
-for ratchet in comment doubleCast dataAccess; do
-  echo "pre-push: $ratchet ratchet"
-  npx --no -- tsx "scripts/architecture/${ratchet}Ratchet.cli.ts" check || {
-    echo "pre-push: $ratchet ratchet failed (see above)."
-    exit 1
-  }
-done
-
-echo "pre-push: changelog entries"
-npx --no -- tsx scripts/changelog/check-entries.ts || {
-  echo "pre-push: changelog entries failed. Run: npm run changelog:check"
-  exit 1
-}
-
-if [ -n "$base" ]; then
-  echo "pre-push: format check on changed files"
-  git diff -z --name-only --diff-filter=ACMR "$base" HEAD |
-    xargs -0 -r npx --no -- prettier --check --ignore-unknown --log-level warn -- || {
-    echo "pre-push: formatting failed. Run: npx prettier --write <files>"
-    exit 1
-  }
-fi
