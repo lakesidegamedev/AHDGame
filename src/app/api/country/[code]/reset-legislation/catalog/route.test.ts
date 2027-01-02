@@ -73,7 +73,7 @@ describe("reset legislation catalog route", () => {
       country: "US",
       scope: "national",
       nationalGdpLocal: 24_000_000_000_000,
-      activeLevers: { wageFloor: false, monopolyCharge: false },
+      activeLevers: { wageFloor: false, monopolyCharge: true },
       families: [],
     });
   });
@@ -82,7 +82,7 @@ describe("reset legislation catalog route", () => {
     db.collection("gameConfig").findOne.mockResolvedValueOnce({
       _id: "default",
       minimumWageLawStage: 1,
-      revenueEffects: { monopolyCharge: true },
+      fundedMonopolyCharge: false,
     });
     const response = await GET(
       new Request("http://localhost/api/country/us/reset-legislation/catalog"),
@@ -90,7 +90,7 @@ describe("reset legislation catalog route", () => {
     );
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
-      activeLevers: { wageFloor: true, monopolyCharge: true },
+      activeLevers: { wageFloor: true, monopolyCharge: false },
     });
   });
 

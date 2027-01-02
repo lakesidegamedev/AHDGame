@@ -94,12 +94,12 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
         : Promise.resolve(null),
       gameConfigCollection(db).findOne(
         { _id: "default" },
-        { projection: { minimumWageLawStage: 1, "revenueEffects.monopolyCharge": 1 } }
+        { projection: { minimumWageLawStage: 1, fundedMonopolyCharge: 1 } }
       ),
     ]);
     const activeLevers = {
       wageFloor: minimumWageLawOn(gameConfig?.minimumWageLawStage),
-      monopolyCharge: gameConfig?.revenueEffects?.monopolyCharge === true,
+      monopolyCharge: gameConfig?.fundedMonopolyCharge !== false,
     };
     const nationalGdpLocal = nationalBudget
       ? nationalBudget.gdpSmoothed || nationalBudget.gdp || undefined

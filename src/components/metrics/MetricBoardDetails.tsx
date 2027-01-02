@@ -54,6 +54,7 @@ export type ResetMetricRow = PrimaryMetricDefinition & {
     state: MetricLawState;
     favorableNormalizedPoints: number | null;
     nextFundingTurn?: number | null;
+    leverNote?: string | null;
   }[];
 };
 
