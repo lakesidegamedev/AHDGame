@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { bgRegions2027 } from "@/lib/countries/bg/data/bgRegions2027";
-import { BG_2027_SEATS } from "@/lib/countries/bg/data/historicalSeats2027";
-import { HU_2027_SEATS } from "@/lib/countries/hu/data/historicalSeats2027";
 import { huRegions2027 } from "@/lib/countries/hu/data/huRegions2027";
-import { RO_2027_SEATS } from "@/lib/countries/ro/data/historicalSeats2027";
 import { roRegions2027 } from "@/lib/countries/ro/data/roRegions2027";
 import type { State } from "@/lib/db/types/state";
 import { INDEPENDENT_SLUGS, SLUG_TO_NAME } from "@/lib/npp/seedHistorical";
 import { partySeedsForPreset } from "@/lib/seeds/partySeedRegistry";
 import { canonicalTurnsForCycle } from "@/lib/elections/canonicalCycle";
 import { electionToLarpYear } from "@/lib/utils/formatters";
+import { SEAT_GROUPS_2027 } from "@/lib/constants/historicalSeatsTables";
 import type { HistoricalSeat } from "./historicalSeat";
+
+const HU_2027_SEATS = SEAT_GROUPS_2027.HU ?? [];
+const RO_2027_SEATS = SEAT_GROUPS_2027.RO ?? [];
+const BG_2027_SEATS = SEAT_GROUPS_2027.BG ?? [];
 
 const seated = (
   seats: readonly HistoricalSeat[],

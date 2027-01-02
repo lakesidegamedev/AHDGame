@@ -16,6 +16,10 @@ areas: [backend]
   minister and a president.
 - Poland, Hungary, Romania and Bulgaria now hold parliamentary elections on
   four-year terms. Romania also elects its president.
+- Austria, Spain, Finland, Greece and Ireland open with the parliaments of their
+  latest elections. Ireland also starts with a president.
+- Each party's opening organization and registration follow its seats in 24
+  countries. Every party in a country used to start equally strong.
 - Austria, Finland and Greece have their next election on the calendar from
   the first turn.
 - Argentina's parliament and senate, and Mexico's senate, open with every

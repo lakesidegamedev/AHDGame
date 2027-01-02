@@ -287,7 +287,7 @@ export async function seedEconTierRosters(
   for (const countryId of ECON_TIER_ROSTER_COUNTRIES) {
     if (isRpBackgroundCountry(preset, countryId, regionMode)) continue;
     const r = await seedEconTierRostersForCountry(db, countryId, seedMode, log, {
-      preserveExistingOrgRows: regionMode === "rp",
+      preserveExistingOrgRows: regionMode === "rp" || preset === "2027-default",
     });
     nppsCreated += r.nppsCreated;
     officialsCreated += r.officialsCreated;

@@ -6,8 +6,7 @@
  * modeled apportionment that matches every region's seat count, not a
  * published regional result.
  */
-import type { HistoricalSeat } from "@/lib/seats/historicalSeat";
-import { expandRegionSeats } from "@/lib/seats/expandRegionSeats";
+import type { OpeningRoster } from "@/lib/seats/expandRegionSeats";
 
 type BgPartySlug = "bg_pb" | "bg_gerb" | "bg_ppdb" | "bg_dps" | "bg_v";
 
@@ -22,14 +21,10 @@ const DEPUTIES_BY_REGION_2027: Readonly<
   BG42: { bg_pb: 26, bg_gerb: 8, bg_ppdb: 5, bg_dps: 7, bg_v: 3 }, // 49
 };
 
-export const BG_EXECUTIVE_2027: HistoricalSeat[] = [
-  { state: "BG", officeType: "president", party: "bg_pb" },
-  { state: "BG", officeType: "primeMinister", party: "bg_pb" },
-];
-
-export const BG_DEPUTIES_2027: HistoricalSeat[] = expandRegionSeats(
-  DEPUTIES_BY_REGION_2027,
-  "assemblyDeputy"
-);
-
-export const BG_2027_SEATS: HistoricalSeat[] = [...BG_EXECUTIVE_2027, ...BG_DEPUTIES_2027];
+export const BG_ROSTER_2027: OpeningRoster = {
+  national: [
+    { state: "BG", officeType: "president", party: "bg_pb" },
+    { state: "BG", officeType: "primeMinister", party: "bg_pb" },
+  ],
+  byRegion: { assemblyDeputy: DEPUTIES_BY_REGION_2027 },
+};

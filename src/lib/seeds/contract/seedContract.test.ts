@@ -30,6 +30,7 @@ describe("seed contract registry", () => {
   it("registers a region table for every region seeder", () => {
     expect(Object.keys(REGION_TABLES).sort()).toEqual(
       [
+        "AR",
         "AT",
         "AU",
         "BG",

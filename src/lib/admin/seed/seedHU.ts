@@ -1,5 +1,3 @@
-import { HU_DEPUTIES_2027 } from "@/lib/countries/hu/data/historicalSeats2027";
-import { buildOpeningOrgByPartyName } from "./openingOrgFromSeats";
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
 import type { StateDemographics } from "@/lib/db/types/demographics";
@@ -197,9 +195,9 @@ export async function seedHUBaselines(
 }
 
 /**
- * Register each modern HU party in each authored region, with strength from
- * its opening National Assembly seat share. The election engine needs a
- * presence row to avoid treating every party as a new entrant.
+ * Register each modern HU party in each authored region. These neutral
+ * organization values are transitional estimates; the election engine still
+ * needs a presence row to avoid treating every party as a new entrant.
  */
 export async function seedHUStatePartyOrg(
   db: Db,
@@ -219,7 +217,6 @@ export async function seedHUStatePartyOrg(
     .toArray();
   const now = new Date();
   let total = 0;
-  const openingOrg = buildOpeningOrgByPartyName(HU_DEPUTIES_2027);
   for (const region of huRegions2027) {
     for (const party of parties) {
       const partyId = String(party.sequentialId);
@@ -231,8 +228,8 @@ export async function seedHUStatePartyOrg(
             countryId: "HU",
             stateId: String(region._id),
             partyId,
-            organization: openingOrg.get(party.name) ?? 10,
-            registration: openingOrg.get(party.name) ?? 10,
+            organization: 50,
+            registration: 50,
             chairId: null,
             viceChairId: null,
             treasurerId: null,

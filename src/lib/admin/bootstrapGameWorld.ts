@@ -1064,25 +1064,30 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
             await ensurePLSenateElections(now);
             await ensurePLPresidentialElection(now);
           }),
-          forCountry("HU", async () => {
-            await ensureHUElections(now);
-          }),
-          forCountry("RO", async () => {
-            await ensureROElections(now);
-            await ensureROPresidentialElection(now);
-          }),
-          forCountry("BG", async () => {
-            await ensureBGElections(now);
-          }),
-          forCountry("GR", async () => {
-            await ensureGRElections(now);
-          }),
-          forCountry("AT", async () => {
-            await ensureATElections(now);
-          }),
-          forCountry("FI", async () => {
-            await ensureFIElections(now);
-          }),
+          // Earlier starts schedule these countries from the turn engine.
+          ...(preset === "2027-default"
+            ? [
+                forCountry("HU", async () => {
+                  await ensureHUElections(now);
+                }),
+                forCountry("RO", async () => {
+                  await ensureROElections(now);
+                  await ensureROPresidentialElection(now);
+                }),
+                forCountry("BG", async () => {
+                  await ensureBGElections(now);
+                }),
+                forCountry("GR", async () => {
+                  await ensureGRElections(now);
+                }),
+                forCountry("AT", async () => {
+                  await ensureATElections(now);
+                }),
+                forCountry("FI", async () => {
+                  await ensureFIElections(now);
+                }),
+              ]
+            : []),
           forCountry("IE", async () => {
             await ensureIEElections(now);
             await ensureIEUachtaranElections(now);

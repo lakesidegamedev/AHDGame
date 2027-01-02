@@ -44,6 +44,18 @@ interface SeedResult {
   warnings: string[];
 }
 
+/** Everything a new party row needs besides its strength. */
+const emptyPartyOrgRow = {
+  chairId: null,
+  viceChairId: null,
+  treasurerId: null,
+  treasury: 0,
+  stateTaxRate: 0,
+  politicalStrength: 0,
+  hasPresence: true,
+  consecutiveLosses: 0,
+} as const;
+
 /**
  * Resolve which Reg/Org seed bundle to apply for a given preset.
  *
@@ -161,6 +173,8 @@ export async function seedRegistrationLanes(
   }
 
   const rpActive = isRpMode(regionMode);
+  // These worlds seed rows here first; the chamber rosters that follow keep them.
+  const createsRows = presetId === "2019-default" || presetId === "2027-default";
   const now = new Date();
   const seenRpPools = new Set<string>();
   const rpPartyAgg = new Map<
@@ -281,33 +295,25 @@ export async function seedRegistrationLanes(
         updatedAt: now,
       };
       if (!preserveOrg) setFields.organization = share.org;
-      const update =
-        presetId === "2019-default"
-          ? {
-              $set: {
-                countryId: row.countryId,
-                stateId: row.stateId,
-                partyId: sequentialId,
-                ...setFields,
-              },
-              $setOnInsert: {
-                chairId: null,
-                viceChairId: null,
-                treasurerId: null,
-                treasury: 0,
-                stateTaxRate: 0,
-                politicalStrength: 0,
-                hasPresence: true,
-                consecutiveLosses: 0,
-                createdAt: now,
-                ...(preserveOrg ? { organization: share.org } : {}),
-              },
-            }
-          : { $set: setFields };
+      const update = createsRows
+        ? {
+            $set: {
+              countryId: row.countryId,
+              stateId: row.stateId,
+              partyId: sequentialId,
+              ...setFields,
+            },
+            $setOnInsert: {
+              ...emptyPartyOrgRow,
+              createdAt: now,
+              ...(preserveOrg ? { organization: share.org } : {}),
+            },
+          }
+        : { $set: setFields };
       const writeResult = await statePartyOrgCollection(db).updateOne(
         { _id: docId },
         update,
-        presetId === "2019-default" ? { upsert: true } : undefined
+        createsRows ? { upsert: true } : undefined
       );
       if (writeResult.matchedCount === 0 && (writeResult.upsertedCount ?? 0) === 0) {
         result.warnings.push(
@@ -349,9 +355,21 @@ export async function seedRegistrationLanes(
           stateId: agg.targetStateId,
           partyId: agg.partyId,
         },
-        { $set: { organization: org, registration: reg, updatedAt: now } }
+        {
+          $set: { organization: org, registration: reg, updatedAt: now },
+          ...(createsRows
+            ? {
+                $setOnInsert: {
+                  _id: `${agg.targetStateId}_${agg.partyId}`,
+                  ...emptyPartyOrgRow,
+                  createdAt: now,
+                },
+              }
+            : {}),
+        },
+        { upsert: createsRows }
       );
-      if (writeResult.matchedCount === 0) {
+      if (writeResult.matchedCount === 0 && (writeResult.upsertedCount ?? 0) === 0) {
         result.warnings.push(
           `${agg.countryId}/${agg.targetStateId}: no statePartyOrg row for ${agg.abbreviation} (party ${agg.partyId})`
         );

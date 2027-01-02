@@ -30,10 +30,8 @@ import {
   COUNTRIES_WITH_CONCURRENT_GENERAL_ELECTIONS,
   type CountryId,
 } from "@/lib/constants/countries";
-import {
-  findSuccessorSchedule,
-  modern2027ParliamentAnchor,
-} from "./scheduling/successor1991Schedules";
+import { modern2027ParliamentAnchor } from "./scheduling/modern2027Parliaments";
+import { findSuccessorSchedule } from "./scheduling/successor1991Schedules";
 import {
   DEFAULT_CYCLE_ANCHOR_CONTEXT,
   getCycleAnchors,

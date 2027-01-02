@@ -8,8 +8,7 @@
  * modeled apportionment that matches every region's seat count, not a
  * published regional result.
  */
-import type { HistoricalSeat } from "@/lib/seats/historicalSeat";
-import { expandRegionSeats } from "@/lib/seats/expandRegionSeats";
+import type { OpeningRoster } from "@/lib/seats/expandRegionSeats";
 
 type RoPartySlug =
   "ro_psd" | "ro_aur" | "ro_pnl" | "ro_usr" | "ro_sos" | "ro_pot" | "ro_udmr" | "independent";
@@ -56,23 +55,10 @@ const SENATORS_BY_REGION_2027: Readonly<
   RO_DOB: { ro_psd: 1, ro_aur: 1, ro_pnl: 1, ro_usr: 1, ro_sos: 1 }, // 5
 };
 
-export const RO_EXECUTIVE_2027: HistoricalSeat[] = [
-  { state: "RO", officeType: "president", party: "independent" },
-  { state: "RO", officeType: "primeMinister", party: "independent" },
-];
-
-export const RO_DEPUTIES_2027: HistoricalSeat[] = expandRegionSeats(
-  DEPUTIES_BY_REGION_2027,
-  "deputy"
-);
-
-export const RO_SENATORS_2027: HistoricalSeat[] = expandRegionSeats(
-  SENATORS_BY_REGION_2027,
-  "senator"
-);
-
-export const RO_2027_SEATS: HistoricalSeat[] = [
-  ...RO_EXECUTIVE_2027,
-  ...RO_DEPUTIES_2027,
-  ...RO_SENATORS_2027,
-];
+export const RO_ROSTER_2027: OpeningRoster = {
+  national: [
+    { state: "RO", officeType: "president", party: "independent" },
+    { state: "RO", officeType: "primeMinister", party: "independent" },
+  ],
+  byRegion: { deputy: DEPUTIES_BY_REGION_2027, senator: SENATORS_BY_REGION_2027 },
+};

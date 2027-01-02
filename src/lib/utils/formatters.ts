@@ -14,7 +14,7 @@ import {
   DEFAULT_CYCLE_ANCHOR_CONTEXT,
   type CycleAnchorContext,
 } from "@/lib/elections/cycleAnchorContext";
-import { modern2027ParliamentAnchor } from "@/lib/elections/scheduling/successor1991Schedules";
+import { modern2027ParliamentAnchor } from "@/lib/elections/scheduling/modern2027Parliaments";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { usRegionalElectionYearForWorld } from "@/lib/countries/us/rules/regionalElectionCalendar";
 import { provincialElectionYearForWorld } from "@/lib/countries/ca/rules/provincialElectionCalendar";

@@ -6,8 +6,7 @@
  * modeled apportionment that matches every region's seat count, not a
  * published regional result.
  */
-import type { HistoricalSeat } from "@/lib/seats/historicalSeat";
-import { expandRegionSeats } from "@/lib/seats/expandRegionSeats";
+import type { OpeningRoster } from "@/lib/seats/expandRegionSeats";
 
 type HuPartySlug = "hu_tisza" | "hu_fidesz" | "hu_mh";
 
@@ -22,14 +21,10 @@ const DEPUTIES_BY_REGION_2027: Readonly<
   HU_ALF: { hu_tisza: 35, hu_fidesz: 17, hu_mh: 2 }, // 54
 };
 
-export const HU_EXECUTIVE_2027: HistoricalSeat[] = [
-  { state: "HU", officeType: "president", party: "independent" },
-  { state: "HU", officeType: "primeMinister", party: "hu_tisza" },
-];
-
-export const HU_DEPUTIES_2027: HistoricalSeat[] = expandRegionSeats(
-  DEPUTIES_BY_REGION_2027,
-  "assemblyDelegate"
-);
-
-export const HU_2027_SEATS: HistoricalSeat[] = [...HU_EXECUTIVE_2027, ...HU_DEPUTIES_2027];
+export const HU_ROSTER_2027: OpeningRoster = {
+  national: [
+    { state: "HU", officeType: "president", party: "independent" },
+    { state: "HU", officeType: "primeMinister", party: "hu_tisza" },
+  ],
+  byRegion: { assemblyDelegate: DEPUTIES_BY_REGION_2027 },
+};

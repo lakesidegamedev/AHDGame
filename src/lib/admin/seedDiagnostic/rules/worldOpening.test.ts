@@ -7,6 +7,8 @@ const good: CountryOpening = {
   seatedSeats: 199,
   legislativeRaces: 1,
   executives: { president: 1, primeMinister: 1 },
+  contestedExecutives: ["president"],
+  partyStrengths: [52, 23, 5],
   regions: 6,
   regionsWithRatings: 6,
   regionsWithBudget: 6,
@@ -27,6 +29,14 @@ describe("countryOpeningFaults", () => {
     expect(faults({ executives: { president: 3 } })).toEqual([
       "opening.HU.executive.president:critical",
     ]);
+  });
+
+  it("warns on a vacant elected presidency and on parties of equal strength", () => {
+    expect(faults({ executives: { primeMinister: 1 } })).toEqual([
+      "opening.HU.vacant.president:warn",
+    ]);
+    expect(faults({ partyStrengths: [26.7, 26.7, 26.6] })).toEqual(["opening.HU.strength:warn"]);
+    expect(faults({ partyStrengths: [] })).toEqual(["opening.HU.strength:warn"]);
   });
 
   it("warns on missing regional rows and false surpluses", () => {

@@ -1,5 +1,3 @@
-import type { HistoricalSeat } from "@/lib/seats/historicalSeat";
-import { buildOpeningOrgByPartyName } from "./openingOrgFromSeats";
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
 import type { PoliticalParty } from "@/lib/db/types/party";
@@ -312,23 +310,12 @@ export async function seedModernTransitionBaselines(
   log(`Seeded ${derived.length} ${countryId} baselines (preset: ${preset})`);
 }
 
-/** Strength of a party registered in a country but without lower-chamber seats. */
-const MINOR_PARTY_OPENING_ORG = 10;
-
-async function loadOpeningDeputies(
-  countryId: ModernTransitionCountryId
-): Promise<readonly HistoricalSeat[]> {
-  const { SEAT_GROUPS_2027 } = await import("@/lib/constants/historicalSeatsTables");
-  const lower = new Set(["sejmDeputy", "deputy", "assemblyDeputy", "dumaDeputy"]);
-  return (SEAT_GROUPS_2027[countryId] ?? []).filter((seat) => lower.has(seat.officeType));
-}
-
 /**
  * Democratic state-party org: one presence row per region x 2027 party so the
  * modern parties are registered everywhere (the swing-flow engine's defense
  * reads `registration`; without rows every party sits at the newcomer
- * baseline). Strength follows each party's opening lower-chamber seat share.
- * Under reset the country's rows are wiped first,
+ * baseline). Values are a neutral transitional fallback (50/50 presence),
+ * not a measured ground game. Under reset the country's rows are wiped first,
  * which also clears stale Cold-War org rows for these regions.
  */
 export async function seedModernTransitionStatePartyOrg(
@@ -349,7 +336,6 @@ export async function seedModernTransitionStatePartyOrg(
   const parties = await politicalPartiesCollection(db)
     .find({ countryId, isDefault: true })
     .toArray();
-  const openingOrg = buildOpeningOrgByPartyName(await loadOpeningDeputies(countryId));
   const now = new Date();
   let total = 0;
   for (const region of bundle) {
@@ -360,8 +346,8 @@ export async function seedModernTransitionStatePartyOrg(
         countryId,
         stateId: String(region._id),
         partyId,
-        organization: openingOrg.get(party.name) ?? MINOR_PARTY_OPENING_ORG,
-        registration: openingOrg.get(party.name) ?? MINOR_PARTY_OPENING_ORG,
+        organization: 50,
+        registration: 50,
         chairId: null,
         viceChairId: null,
         treasurerId: null,

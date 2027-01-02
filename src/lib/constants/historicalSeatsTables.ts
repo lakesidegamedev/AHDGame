@@ -56,9 +56,15 @@ import { UKR_2027_SEATS } from "@/lib/countries/ukr/data/historicalSeats2027";
 import { FR_2027_SEATS } from "@/lib/countries/fr/data/historicalSeats2027";
 import { BR_2027_SEATS } from "@/lib/countries/br/data/historicalSeats2027";
 import { PL_2027_SEATS } from "@/lib/countries/pl/data/historicalSeats2027";
-import { HU_2027_SEATS } from "@/lib/countries/hu/data/historicalSeats2027";
-import { RO_2027_SEATS } from "@/lib/countries/ro/data/historicalSeats2027";
-import { BG_2027_SEATS } from "@/lib/countries/bg/data/historicalSeats2027";
+import { expandOpeningRoster } from "@/lib/seats/expandRegionSeats";
+import { AT_ROSTER_2027 } from "@/lib/countries/at/data/historicalSeats2027";
+import { ES_ROSTER_2027 } from "@/lib/countries/es/data/historicalSeats2027";
+import { FI_ROSTER_2027 } from "@/lib/countries/fi/data/historicalSeats2027";
+import { GR_ROSTER_2027 } from "@/lib/countries/gr/data/historicalSeats2027";
+import { IE_ROSTER_2027 } from "@/lib/countries/ie/data/historicalSeats2027";
+import { HU_ROSTER_2027 } from "@/lib/countries/hu/data/historicalSeats2027";
+import { RO_ROSTER_2027 } from "@/lib/countries/ro/data/historicalSeats2027";
+import { BG_ROSTER_2027 } from "@/lib/countries/bg/data/historicalSeats2027";
 import { TR_2027_SEATS } from "@/lib/countries/tr/data/historicalSeats2027";
 import { IT_2027_SEATS } from "@/lib/countries/it/data/historicalSeats2027";
 import { SE_2027_SEATS } from "@/lib/countries/se/data/historicalSeats2027";
@@ -491,16 +497,34 @@ export const SEAT_GROUPS_2027: SeatGroups = {
     ...CN_GOVERNORS_2020,
   ],
   BR: [...BR_2027_SEATS, ...modeledBrMacroregionGovernors("2027-default")],
-  IE: [...IE_DAIL_2020, ...IE_SEANAD_2020, ...modeledIeRegionalOffices("2027-default")],
+  IE: [...expandOpeningRoster(IE_ROSTER_2027), ...modeledIeRegionalOffices("2027-default")],
   // Canada seats its Commons only once the roster includes it.
   ...(tierFor("2027-default", "CA") === "absent" ? {} : { CA: CA_COMMONS_2027 }),
   ...(tierFor("2027-default", "RU") === "absent" ? {} : { RU: RU_2027_SEATS }),
   ...(tierFor("2027-default", "UKR") === "absent" ? {} : { UKR: UKR_2027_SEATS }),
   ...(tierFor("2027-default", "FR") === "absent" ? {} : { FR: FR_2027_SEATS }),
   ...(tierFor("2027-default", "PL") === "absent" ? {} : { PL: PL_2027_SEATS }),
-  ...(tierFor("2027-default", "HU") === "absent" ? {} : { HU: HU_2027_SEATS }),
-  ...(tierFor("2027-default", "RO") === "absent" ? {} : { RO: RO_2027_SEATS }),
-  ...(tierFor("2027-default", "BG") === "absent" ? {} : { BG: BG_2027_SEATS }),
+  ...(tierFor("2027-default", "AT") === "absent"
+    ? {}
+    : { AT: expandOpeningRoster(AT_ROSTER_2027) }),
+  ...(tierFor("2027-default", "ES") === "absent"
+    ? {}
+    : { ES: expandOpeningRoster(ES_ROSTER_2027) }),
+  ...(tierFor("2027-default", "FI") === "absent"
+    ? {}
+    : { FI: expandOpeningRoster(FI_ROSTER_2027) }),
+  ...(tierFor("2027-default", "GR") === "absent"
+    ? {}
+    : { GR: expandOpeningRoster(GR_ROSTER_2027) }),
+  ...(tierFor("2027-default", "HU") === "absent"
+    ? {}
+    : { HU: expandOpeningRoster(HU_ROSTER_2027) }),
+  ...(tierFor("2027-default", "RO") === "absent"
+    ? {}
+    : { RO: expandOpeningRoster(RO_ROSTER_2027) }),
+  ...(tierFor("2027-default", "BG") === "absent"
+    ? {}
+    : { BG: expandOpeningRoster(BG_ROSTER_2027) }),
   ...(tierFor("2027-default", "TR") === "absent" ? {} : { TR: TR_2027_SEATS }),
   ...(tierFor("2027-default", "IT") === "absent" ? {} : { IT: IT_2027_SEATS }),
   ...(tierFor("2027-default", "SE") === "absent" ? {} : { SE: SE_2027_SEATS }),

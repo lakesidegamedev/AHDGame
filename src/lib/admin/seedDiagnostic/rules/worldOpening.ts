@@ -8,6 +8,10 @@ export interface CountryOpening {
   legislativeRaces: number;
   /** Holders per national office. */
   executives: Readonly<Record<string, number>>;
+  /** National offices with a scheduled election. */
+  contestedExecutives: readonly string[];
+  /** Average opening organization of each party. */
+  partyStrengths: readonly number[];
   regions: number;
   regionsWithRatings: number;
   regionsWithBudget: number;
@@ -28,6 +32,9 @@ export const MIN_SEATED_SHARE = 0.95;
 /** Largest opening surplus or deficit that is plausible, as a share of GDP. */
 export const MAX_OPENING_SURPLUS_SHARE = 0.03;
 export const MAX_OPENING_DEFICIT_SHARE = 0.1;
+
+/** Parties closer together than this were given equal shares, not an election result. */
+export const MIN_STRENGTH_SPREAD = 1;
 
 /** Everything wrong with one country's opening. Empty when it is playable. */
 export function countryOpeningFaults(opening: CountryOpening): OpeningFault[] {
@@ -55,6 +62,13 @@ export function countryOpeningFaults(opening: CountryOpening): OpeningFault[] {
     add("elections", "scheduled legislative elections", "at least 1", 0, "critical");
   for (const [office, holders] of Object.entries(opening.executives))
     if (holders > 1) add(`executive.${office}`, `holders of ${office}`, 1, holders, "critical");
+  for (const office of opening.contestedExecutives)
+    if (!opening.executives[office]) add(`vacant.${office}`, `holders of ${office}`, 1, 0, "warn");
+  const strengths = opening.partyStrengths;
+  if (strengths.length < 2)
+    add("strength", "parties with an organization", "at least 2", strengths.length, "warn");
+  else if (Math.max(...strengths) - Math.min(...strengths) < MIN_STRENGTH_SPREAD)
+    add("strength", "party strengths", "not all equal", Math.round(strengths[0]!), "warn");
   if (opening.regionsWithRatings < opening.regions)
     add("ratings", "regions with ratings", opening.regions, opening.regionsWithRatings, "warn");
   if (opening.regionsWithBudget < opening.regions)
