@@ -14,7 +14,11 @@ import { recipeCostShares } from "./makeDoRules";
 import type { PlanningInputRow } from "./planningTables";
 import { ActivityCoefficients, feasibleProductionSparse } from "./productionFeasibilityRules";
 import { laneKeyOf } from "./laneKey";
-import { SHORTAGE_ASK_DEFAULT_MAX_MULTIPLIER, shortageAsk } from "./shortageAskRules";
+import {
+  homeShopperPrice,
+  SHORTAGE_ASK_DEFAULT_MAX_MULTIPLIER,
+  shortageAsk,
+} from "./shortageAskRules";
 import { costPlusAsk } from "@/lib/market/costPlusPricing/rules";
 import { stockCover, markdownFactor, markedDownAsk } from "./stockCoverRules";
 import { type AskBracket, type AskBracketReading, bracketAsk } from "./autoAskRules";
@@ -596,6 +600,8 @@ export function buildProducerInputOrders({
     marketVariableUnitCost: number;
     markdown: { factor: number; reference: number };
     bracket?: { last: AskBracketReading | null };
+    /** The raised ask of a seller whose own country went short, before any chosen discount. */
+    homeShortageAsk?: number;
   }> = [];
   /** Ask bracket each automatic offer was posted under, by offer id. */
   const askBrackets = new Map<string, AskBracket>();
@@ -815,14 +821,13 @@ export function buildProducerInputOrders({
         output.book === "world" && country
           ? input.shortageAsk?.countryPressureByCountryCommodity?.[`${country}|${output.commodity}`]
           : undefined;
-      const pressure =
+      const homeIsShorter =
         typeof homePressure === "number" &&
         Number.isFinite(homePressure) &&
         (typeof lanePressure !== "number" ||
           !Number.isFinite(lanePressure) ||
-          homePressure > lanePressure)
-          ? homePressure
-          : lanePressure;
+          homePressure > lanePressure);
+      const pressure = homeIsShorter ? homePressure : lanePressure;
       const clearingUnitPrice =
         lastClearingUnitPrice != null && input.shortageAsk && output.policy.kind === "automatic"
           ? shortageAsk({
@@ -940,6 +945,9 @@ export function buildProducerInputOrders({
         ...(output.policy.kind === "automatic" && output.policy.targetMarkup === 0
           ? { bracket: { last: p.askBracketByOutput?.[lane] ?? null } }
           : {}),
+        ...(homeIsShorter && shortageRaised && output.policy.kind === "automatic"
+          ? { homeShortageAsk: clearingUnitPrice * (1 + Math.min(0, output.policy.targetMarkup)) }
+          : {}),
         markdown: {
           // A cost-plus ask is the seller's own price: no stock markdown.
           factor: costPlus ? 1 : markdownFactor(cover, { coverTurns: input.stockCoverTurns ?? 0 }),
@@ -1018,6 +1026,27 @@ export function buildProducerInputOrders({
     }
     nativeQuotes = quoteProducersOnLaneBooks(nativeRequests, nativeQuote);
   }
+  // The quote counts every rival in the world, so cheap supply that a country's shoppers
+  // cannot buy pulls its sellers back to the world price and their goods leave the country.
+  // While shoppers at home would still take it all, the raised ask stands.
+  const shoppers = new Set((input.households ?? []).map((row) => row.accountId));
+  const homeKey = (offer: { countryId?: string; commodity: string }) =>
+    `${offer.countryId}|${offer.commodity}`;
+  const homeBooks = new Map<string, { offered: number; orders: PurchaseOrder[] }>();
+  for (const { homeShortageAsk, offer } of pendingQuotes)
+    if (homeShortageAsk != null) homeBooks.set(homeKey(offer), { offered: 0, orders: [] });
+  if (homeBooks.size > 0) {
+    for (const { offer } of pendingQuotes) {
+      const home = offer.book === "world" ? homeBooks.get(homeKey(offer)) : undefined;
+      if (home) home.offered += offer.units;
+    }
+    for (const order of orders)
+      if (order.book === "world" && shoppers.has(order.accountId))
+        homeBooks.get(homeKey(order))?.orders.push(order);
+  }
+  const homePrices = new Map(
+    [...homeBooks].map(([key, home]) => [key, homeShopperPrice(home.orders, home.offered)])
+  );
   let nativeIndex = 0;
   const sellerQuoteBook = createSellerQuoteBooks();
   for (const pending of pendingQuotes) {
@@ -1070,6 +1099,9 @@ export function buildProducerInputOrders({
         maxMultiplier: input.shortageAsk?.maxMultiplier,
       });
     }
+    const homePrice = homePrices.get(homeKey(pending.offer));
+    if (pending.homeShortageAsk != null && homePrice != null)
+      postedPrice = Math.max(postedPrice, Math.min(pending.homeShortageAsk, homePrice));
     const internalPrice = internalTransferUnitPrice({
       mode: pending.internalPricing?.mode,
       discount: pending.internalPricing?.discount,
