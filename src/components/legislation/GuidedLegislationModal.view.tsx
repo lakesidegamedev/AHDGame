@@ -41,6 +41,10 @@ import {
   GuidedConstitutionalReformEditor,
 } from "./GuidedConstitutionalReformEditor";
 import { GuidedStimulusChecksEditor, stimulusChecksLabel } from "./GuidedStimulusChecksEditor";
+import {
+  GuidedUpperChamberReformEditor,
+  upperChamberReformLabel,
+} from "./GuidedUpperChamberReformEditor";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";
 
 export function renderGuidedLegislationModalView(
@@ -57,6 +61,9 @@ export function renderGuidedLegislationModalView(
     CONSTITUTIONAL_REFORM_DOMAIN,
     constitutionalReform,
     canOfferConstitutionalReform,
+    UPPER_CHAMBER_REFORM_DOMAIN,
+    upperChamberReform,
+    canOfferUpperChamberReform,
     STIMULUS_CHECKS_DOMAIN,
     stimulusChecks,
     canOfferStimulusChecks,
@@ -337,6 +344,8 @@ export function renderGuidedLegislationModalView(
                       ? UNION_LAW_DOMAIN
                       : domain === CONSTITUTIONAL_REFORM_DOMAIN
                         ? CONSTITUTIONAL_REFORM_DOMAIN
+                        : domain === UPPER_CHAMBER_REFORM_DOMAIN
+                          ? UPPER_CHAMBER_REFORM_DOMAIN
                         : domain === STIMULUS_CHECKS_DOMAIN
                           ? STIMULUS_CHECKS_DOMAIN
                           : "Choose a law family"}
@@ -356,6 +365,16 @@ export function renderGuidedLegislationModalView(
                       initial={constitutionalReform?.provision}
                       onAdd={(provision) => {
                         setDraft([{ kind: "constitutional_reform", provision }]);
+                        setStep("overview");
+                      }}
+                    />
+                  ) : path === "domain" &&
+                    domain === UPPER_CHAMBER_REFORM_DOMAIN &&
+                    canOfferUpperChamberReform ? (
+                    <GuidedUpperChamberReformEditor
+                      initial={upperChamberReform?.provision}
+                      onAdd={(provision) => {
+                        setDraft([{ kind: "upper_chamber_reform", provision }]);
                         setStep("overview");
                       }}
                     />
@@ -1020,6 +1039,8 @@ export function renderGuidedLegislationModalView(
                                     ? "union_law"
                                     : provision.kind === "constitutional_reform"
                                       ? "constitutional_reform"
+                                      : provision.kind === "upper_chamber_reform"
+                                        ? "upper_chamber_reform"
                                       : provision.kind === "stimulus_checks"
                                         ? "stimulus_checks"
                                         : provision.tax.existingLegislationTypeId;
@@ -1052,6 +1073,8 @@ export function renderGuidedLegislationModalView(
                                           ? unionLawLabel(provision.provision)
                                           : provision.kind === "constitutional_reform"
                                             ? constitutionalReformLabel(provision.provision)
+                                            : provision.kind === "upper_chamber_reform"
+                                              ? upperChamberReformLabel(provision.provision)
                                             : provision.kind === "stimulus_checks"
                                               ? stimulusChecksLabel(provision.provision)
                                               : `${provision.tax.title}: ${provision.rate}%`}
@@ -1075,6 +1098,8 @@ export function renderGuidedLegislationModalView(
                                         : provision.kind === "union_law" ||
                                             provision.kind === "constitutional_reform"
                                           ? "Applies nationally if enacted."
+                                          : provision.kind === "upper_chamber_reform"
+                                            ? "Applies nationally once ratified by the regions."
                                           : provision.kind === "stimulus_checks"
                                             ? (() => {
                                                 const gdp = catalog?.nationalGdpLocal;

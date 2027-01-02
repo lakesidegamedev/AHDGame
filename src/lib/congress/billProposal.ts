@@ -34,6 +34,7 @@ import type {
   EndEmbargoProvision,
   CorporateOperatingLimitProvision,
   UnionLawProvision,
+  UpperChamberReformProvision,
 } from "@/lib/db/types/legislation";
 import { loadEuroAdoptionConditions } from "@/lib/currency/euro/adoption";
 import { euroAdoptionRefusal } from "@/lib/currency/euro/rules";
@@ -58,6 +59,12 @@ import {
 import { getEraContext } from "@/lib/era/context";
 import { resolveTaxSliderProvisionFields } from "@/lib/politicalLegislation/taxSlider";
 import { isLegislationTypeFileable } from "@/lib/era/legislationCatalog";
+import {
+  UPPER_CHAMBER_AMENDMENT_RP_ERROR,
+  countryHasUpperChamber,
+  upperChamberAmendmentAllowed,
+  validateUpperChamberReformConfig,
+} from "@/lib/constitution/upperChamberAmendment";
 import { validateBillAdministration } from "@/lib/legislature/jurisdiction";
 import { findAdministrationConflict } from "@/lib/legislature/administrationConflictCheck";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
@@ -123,6 +130,7 @@ export type ValidatedProvisions =
       centralBankProvisions: CentralBankIndependenceProvision[];
       economicSystemReformProvisions: EconomicSystemReformProvision[];
       constitutionalReformProvisions: ConstitutionalReformProvision[];
+      upperChamberReformProvisions: UpperChamberReformProvision[];
       stimulusChecksProvisions: StimulusChecksProvision[];
       pacContributionLawProvisions: PacContributionLawProvision[];
       euroAdoptionProvisions: EuroAdoptionProvision[];
@@ -184,6 +192,7 @@ export async function validateBillProvisions(
   const validatedLegislationTypes: LegislationType[] = [];
   const validatedEconomicSystemReformProvisions: EconomicSystemReformProvision[] = [];
   const validatedConstitutionalReformProvisions: ConstitutionalReformProvision[] = [];
+  const validatedUpperChamberReformProvisions: UpperChamberReformProvision[] = [];
   const validatedStimulusChecksProvisions: StimulusChecksProvision[] = [];
   const validatedPacContributionLawProvisions: PacContributionLawProvision[] = [];
   const validatedEuroAdoptionProvisions: EuroAdoptionProvision[] = [];
@@ -233,6 +242,7 @@ export async function validateBillProvisions(
       rawType !== "end_embargo" &&
       rawType !== "corporate_operating_limit" &&
       rawType !== "constitutional_reform" &&
+      rawType !== "upper_chamber_reform" &&
       rawType !== "stimulus_checks" &&
       !(countryHasFeature("guidedUnionLaw", sourceCountry) && rawType === "union_law")
     ) {
@@ -678,6 +688,52 @@ export async function validateBillProvisions(
       continue;
     }
 
+    if (rawType === "upper_chamber_reform") {
+      if (
+        !ELECTORAL_LAW_BILL_CATEGORIES.has(
+          category as Parameters<typeof ELECTORAL_LAW_BILL_CATEGORIES.has>[0]
+        )
+      ) {
+        return {
+          ok: false,
+          status: 400,
+          error: "An upper-chamber amendment can only be included in social bills.",
+        };
+      }
+      const gameState = await gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { regionMode: 1 } }
+      );
+      if (!upperChamberAmendmentAllowed(gameState?.regionMode)) {
+        return { ok: false, status: 409, error: UPPER_CHAMBER_AMENDMENT_RP_ERROR };
+      }
+      const checked = validateUpperChamberReformConfig(
+        (rawP as { config?: unknown }).config
+      );
+      if (!checked.ok) {
+        return { ok: false, status: 400, error: checked.error };
+      }
+      if (validatedUpperChamberReformProvisions.length > 0) {
+        return {
+          ok: false,
+          status: 400,
+          error: "A bill can carry only one upper-chamber reform provision.",
+        };
+      }
+      if (!sourceCountry || !countryHasUpperChamber(sourceCountry)) {
+        return {
+          ok: false,
+          status: 400,
+          error: "This country has no upper chamber to reform.",
+        };
+      }
+      validatedUpperChamberReformProvisions.push({
+        type: "upper_chamber_reform",
+        config: checked.config,
+      });
+      continue;
+    }
+
     if (rawType === "stimulus_checks") {
       const checked = validateStimulusChecksInput(
         rawP as { gdpPercent?: unknown; durationTurns?: unknown },
@@ -995,6 +1051,7 @@ export async function validateBillProvisions(
     centralBankProvisions: validatedCentralBankProvisions,
     economicSystemReformProvisions: validatedEconomicSystemReformProvisions,
     constitutionalReformProvisions: validatedConstitutionalReformProvisions,
+    upperChamberReformProvisions: validatedUpperChamberReformProvisions,
     stimulusChecksProvisions: validatedStimulusChecksProvisions,
     pacContributionLawProvisions: validatedPacContributionLawProvisions,
     euroAdoptionProvisions: validatedEuroAdoptionProvisions,
