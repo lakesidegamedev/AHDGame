@@ -16,6 +16,7 @@ import { scaleRpOpeningProfile } from "@/lib/world/rp/rpRegionRollup";
 import { isExcludedPreset, type PresetExclusions } from "@/lib/seeds/presetExclusions";
 import type { Db } from "mongodb";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
+import { planOpeningMines, type OpeningMine } from "@/lib/extraction/rules/openingMines";
 import {
   chooseSeedExtractionSite,
   rankDistinctExtractionStrategiesInState,
@@ -46,6 +47,70 @@ import {
 
 /** Share of a deposit's supported daily revenue granted to each seeded miner. */
 const SEED_EXTRACTION_DEPOSIT_REVENUE_SHARE = 0.25;
+
+/** Where every country's opening miners start in a full 2027 world, keyed by country. */
+async function planMines2027(
+  db: Db,
+  plan: readonly NppCorpCountryPlan[]
+): Promise<Map<string, OpeningMine[]>> {
+  const countryIds = plan.map(({ countryId }) => countryId);
+  const [rows, states] = await Promise.all([
+    stateResourceCapacityCollection(db)
+      .find({ countryId: { $in: countryIds } })
+      .project<Pick<StateResourceCapacity, "countryId" | "stateId" | "resources">>({
+        countryId: 1,
+        stateId: 1,
+        resources: 1,
+      })
+      .toArray(),
+    statesCollection(db)
+      .find({ countryId: { $in: countryIds } })
+      .project<{ _id: string }>({ _id: 1 })
+      .toArray(),
+  ]);
+  const known = new Set(states.map((state) => state._id));
+  return planOpeningMines(
+    plan.map(({ countryId, perSectorCount }) => ({
+      countryId,
+      regions: rows.filter((row) => row.countryId === countryId && known.has(row.stateId)),
+      companyPlants: Array.from({ length: perSectorCount }, (_, i) => {
+        const { sectorCount, plantsPerSector } = nppOpeningSlotProfile2027(countryId, i);
+        return sectorCount * plantsPerSector;
+      }),
+    }))
+  );
+}
+
+/** Opens one mining company on its planned deposit and nearby ones it can work the same way. */
+function minePlan2027(
+  countryId: CountryId,
+  mine: OpeningMine,
+  companyIndex: number,
+  eraUnitScale: number
+) {
+  const profile = nppOpeningSlotProfile2027(countryId, companyIndex);
+  const smallest = mine.supportedDailyRevenue * SEED_EXTRACTION_DEPOSIT_REVENUE_SHARE;
+  const states = selectContiguousRegions({
+    countryId,
+    startStateId: mine.stateId,
+    targetCount: profile.sectorCount,
+    allowedRegionIds: [
+      mine.stateId,
+      ...mine.otherSites
+        .filter((site) => site.supportedDailyRevenue >= smallest)
+        .map((site) => site.stateId),
+    ],
+  });
+  return {
+    headquartersState: mine.stateId,
+    additionalSectorStates: states.filter((id) => id !== mine.stateId),
+    plantsPerSector: profile.plantsPerSector,
+    startingCapitalAnchor: profile.startingCapitalAnchor,
+    priceOpeningEarnings: true,
+    initialStrategyId: mine.strategyId,
+    maximumStartingRevenue: smallest / eraUnitScale,
+  };
+}
 
 /** Seeded NPP competitors per sector for 2027-default (avoids Turn-0 HHI 10,000). */
 export const NPP_CORPS_PER_SECTOR_2027 = 3;
@@ -185,6 +250,12 @@ export async function seedNppCorporations(
     };
   });
 
+  // Large-region worlds have one or two regions per country and spread recipes inside them.
+  const mines2027 =
+    preset === "2027-default" && !rpActive
+      ? await planMines2027(db, plan)
+      : new Map<string, OpeningMine[]>();
+
   for (const { countryId, perSectorCount } of plan) {
     const resourceRows =
       preset === "2027-default" ||
@@ -246,6 +317,9 @@ export async function seedNppCorporations(
       const headquartersPlans =
         candidatePool.length > 0
           ? Array.from({ length: missing }, (_, i) => {
+              const mine =
+                market.type === "extraction" ? mines2027.get(countryId)?.[present + i] : undefined;
+              if (mine) return minePlan2027(countryId, mine, present + i, getEraUnitScale(preset));
               const baseProfile = nppOpeningSlotProfile2027(countryId, present + i);
               const profile = rpActive
                 ? scaleRpOpeningProfile(baseProfile, candidatePool.length)

@@ -74,6 +74,25 @@ export function supportedDailyRevenueForStrategy(
   return Number.isFinite(supported) && supported > 0 ? supported : null;
 }
 
+/** Every region that can support one recipe, richest first. */
+export function rankStrategySites(
+  regions: readonly {
+    stateId: string;
+    resources: Partial<Record<ExtractableResource, number>>;
+  }[],
+  strategyId: string
+): SeedExtractionSite[] {
+  return regions
+    .flatMap(({ stateId, resources }) => {
+      const supportedDailyRevenue = supportedDailyRevenueForStrategy(resources, strategyId);
+      return supportedDailyRevenue === null ? [] : [{ stateId, strategyId, supportedDailyRevenue }];
+    })
+    .sort(
+      (a, b) =>
+        b.supportedDailyRevenue - a.supportedDailyRevenue || a.stateId.localeCompare(b.stateId)
+    );
+}
+
 /**
  * Valid focused ungated extraction strategy IDs a single region's deposits
  * can support, ordered descending by supported daily revenue.
