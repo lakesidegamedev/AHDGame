@@ -10,6 +10,7 @@
  * Runs only on a kernel tick with at least one background country due, so it
  * costs nothing on most turns. Reads are batched over every country due.
  */
+import { loadDeterrence } from "@/lib/military/loadDeterrence";
 import { createHash } from "node:crypto";
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
@@ -116,6 +117,8 @@ export interface BackgroundForeignContext {
   >;
   embargoes: Map<string, ScriptedEmbargo[]>;
   responses: ResponseCandidate[];
+  /** Nuclear deterrence score by country. */
+  deterrence: Map<string, number>;
   classifyWarEntry: typeof import("@/lib/military/warEntryPolicy").classifyWarEntry | null;
 }
 
@@ -241,6 +244,8 @@ export async function loadBackgroundForeignContext(
     relevantCalls.length > 0
       ? (await import("@/lib/military/warEntryPolicy")).classifyWarEntry
       : null;
+  const deterrence =
+    relevantCalls.length > 0 ? await loadDeterrence(db) : new Map<string, number>();
 
   return {
     alignments: new Map(alignments.map((a) => [String(a.entityId), a])),
@@ -250,6 +255,7 @@ export async function loadBackgroundForeignContext(
     tariffs: tariffMap,
     embargoes: embargoMap,
     responses,
+    deterrence,
     classifyWarEntry,
   };
 }
@@ -455,6 +461,7 @@ export function planBackgroundForeignPolicy(
       stake,
       intensity: conflict.intensity ?? 0,
       partnerOnSide: chosen.some((c) => partners.has(c)),
+      enemyDeterrence: Math.max(0, ...opposing.map((c) => context.deterrence.get(c) ?? 0)),
     });
     decisions.push({
       resolutionId,

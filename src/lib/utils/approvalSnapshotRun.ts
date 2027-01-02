@@ -239,6 +239,7 @@ export async function snapshotApprovalsForTurn(
             countryId: 1,
             unionsBanned: 1,
             unionEnforcementPosture: 1,
+            marketPowerPressure: 1,
             legislativeSupply: 1,
             lastDefaultTurn: 1,
             crisisChoice: 1,

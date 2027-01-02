@@ -17,6 +17,9 @@ import { findPartyBudgetForScope } from "@/lib/partyBudgetGuards";
 import { wouldTriggerTreasuryReserveOverride } from "@/lib/partyTreasuryPlan";
 import { executeSendToMember } from "@/lib/treasury/executeSendToMember";
 import { executeTransferToStateParty } from "@/lib/treasury/executeTransferToStateParty";
+import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
+import { getGameState } from "@/lib/gameState";
+import { givePartyFundsToPac } from "@/lib/pacs/commands/sponsorGift";
 import { isTreasuryExecutionUncertain } from "@/lib/treasury/executionUncertain";
 import { getGameTime } from "@/lib/time/gameTime";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -206,6 +209,25 @@ export async function settlePendingTreasuryTransaction(args: {
         initiatorUsername: user.username,
         initiatorUserId: user.userId,
         isAdmin: !!user.isAdmin,
+      });
+      if (!result.ok) return releaseSlot(result.response);
+    } else if (ready.type === "pac") {
+      const { targetGroupId } = ready;
+      if (!targetGroupId) {
+        return releaseSlot(errorResponse(500, "Pending row missing target group"));
+      }
+      const result = await withAtomicResult(db, async (tx) => {
+        const refusal = await fenceEconomicTurn(tx);
+        if (refusal) return { ok: false, response: errorResponse(refusal.status, refusal.error) };
+        await givePartyFundsToPac(tx, {
+          party,
+          groupId: targetGroupId,
+          amount: ready.amount,
+          actor: user.character,
+          turn: currentTurn,
+          preset: (await getGameState(tx))?.preset,
+        });
+        return { ok: true, response: NextResponse.json({ success: true }) };
       });
       if (!result.ok) return releaseSlot(result.response);
     } else {

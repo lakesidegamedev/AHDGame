@@ -171,6 +171,8 @@ export default function PlantPanel({
                 View operating limit bill
               </Link>
             </>
+          ) : plants.operatingLimit.sanctions ? (
+            `Your home country and this country have full sanctions on each other. This site can use up to ${plants.operatingLimit.percent}% of its installed capacity until they are lifted. You can still sell it.`
           ) : plants.operatingLimit.percent > 0 ? (
             `The host government acted on your licence here. This site can use up to ${plants.operatingLimit.percent}% of its installed capacity until turn ${plants.operatingLimit.expiresTurn}. You can still sell it.`
           ) : (

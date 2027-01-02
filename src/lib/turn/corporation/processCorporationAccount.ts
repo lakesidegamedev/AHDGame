@@ -1,4 +1,6 @@
 import { addMonopolyCharge } from "@/lib/corporations/rules/monopolyChargeReceipts";
+import { addMarketPower } from "@/lib/corporations/rules/marketPowerApproval";
+import { primaryOutputCommodity } from "@/lib/corporations/rules/primaryOutput";
 import { sectorIdHex } from "./sectorTurnSharedCache";
 import { operatingMethodId } from "@/lib/corporations/rules/methodAdoption";
 import type { OperatingSectorType } from "@/lib/constants/corporationsTables";
@@ -260,6 +262,14 @@ function prepareProcessCorporationAccount(
     corpSubsidyReceived += r.fundedSubsidyReceived ?? 0;
     // Only what the site's saved results show is paid, so the screen adds up.
     corpRivalPayout += fundedResult?.fundedRivalPayout ?? 0;
+    if (!isStateOwned(corp))
+      addMarketPower(context.monopolyChargeByCountry, {
+        countryId: r.countryId,
+        sales: r.hourlyRevenue,
+        marketSharePercent: context.lookups.marketShareBySectorId?.get(sectorIdStr),
+        priceMarkup: sector.pricingPosture ?? undefined,
+        commodity: primaryOutputCommodity(sector),
+      });
     if (fundedResult)
       addMonopolyCharge(context.monopolyChargeByCountry, {
         countryId: r.countryId,

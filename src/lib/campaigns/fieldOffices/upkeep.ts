@@ -131,7 +131,7 @@ async function processFieldOfficeUpkeepWork(db: Db): Promise<FieldOfficeUpkeepRe
       updateOne: {
         filter: { _id: campaign._id },
         update: {
-          $inc: { funds: -charge, totalFundsSpent: charge, spendThisTurn: charge },
+          $inc: { funds: -charge, totalFundsSpent: charge },
           $set: { fieldOfficeCount: keep },
         },
       },

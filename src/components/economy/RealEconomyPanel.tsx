@@ -8,6 +8,7 @@ import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";
 interface RealEconomyData {
   wageGrowth: number | null;
   tradeGrowth: number | null;
+  tradeCurrencyPushPct?: number | null;
   householdPriceIndex: number;
   unemployment: { value: number | null; trend: number | null };
   medianIncome: { value: number | null; trend: number | null };
@@ -163,6 +164,18 @@ export function RealEconomyPanel({
             )
           }
         />
+        {realEconomy.tradeCurrencyPushPct != null && (
+          <Row
+            label="Trade effect on currency"
+            note="Selling more abroad than you buy strengthens the currency, buying more weakens it"
+            link={
+              <Link href={policyUrl(countryId)} className={linkClass}>
+                Tariffs &amp; trade &rarr;
+              </Link>
+            }
+            value={`${signed(realEconomy.tradeCurrencyPushPct)}%`}
+          />
+        )}
         <Row
           label="Unemployment"
           note="National unemployment rate"

@@ -6,7 +6,16 @@
 import type { RevenueEffectLine } from "./revenueEffects";
 
 /** Charge collected and rival payouts per country, in base units per turn. */
-export type MonopolyChargeTotals = Map<string, { charged: number; paidToRivals: number }>;
+export type MonopolyChargeTotals = Map<
+  string,
+  {
+    charged: number;
+    paidToRivals: number;
+    /** Company sales, and those sales times public anger at the seller (marketPowerApproval). */
+    sales?: number;
+    angerSales?: number;
+  }
+>;
 
 const positive = (x: number | undefined): number =>
   typeof x === "number" && Number.isFinite(x) ? Math.max(0, x) : 0;

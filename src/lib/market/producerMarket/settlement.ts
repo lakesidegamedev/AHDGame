@@ -13,6 +13,7 @@ import type { LedgerEntry } from "@/lib/ledger/types";
 import { ObjectId, type Db } from "mongodb";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import { settleTransition } from "@/lib/banking/settlementJournal";
+import { trySettleProducerCashTx } from "./producerTxSettlement";
 import { encodeReceiptAsync, decodeReceipt, stageReceiptChunks } from "./receiptStorage";
 import {
   buildSyncFrozenPayload,
@@ -1203,9 +1204,13 @@ async function settleProducerTurnInner(
   const publishedSectors = claimedPayload
     ? new Array<CorporateSector>(frozen.targets.length)
     : undefined;
+  const idle = frozen.sectorTailFields?.idleSectorPublication;
+  const idleIds = idle?.sectorIds ? idle.sectorIds.split(",").filter(Boolean) : [];
+  const activeSectorLaneCap = idleIds.length > 0 ? 8 : 12;
+  const idleSectorLaneCap = idleIds.length > 0 ? 4 : 0;
   let sectorsPublished: Promise<void> | undefined;
   let sectorsPublishStarted = 0;
-  const startSectorsPublish = () => {
+  const startSectorsPublish = (laneCap = activeSectorLaneCap) => {
     if (sectorsPublished) return sectorsPublished;
     sectorsPublishStarted = performance.now();
     sectorsPublished = (async () => {
@@ -1215,7 +1220,7 @@ async function settleProducerTurnInner(
       // concurrent bulk writes to overlap server and network time.
       const targets = frozen.targets;
       const SECTOR_WRITE_BATCH = 1_000;
-      const laneCount = Math.min(12, Math.max(1, Math.ceil(targets.length / 500)));
+      const laneCount = Math.min(laneCap, Math.max(1, Math.ceil(targets.length / 500)));
       const laneSize = Math.ceil(targets.length / laneCount);
       const laneRanges = Array.from({ length: laneCount }, (_, lane) => ({
         start: lane * laneSize,
@@ -1355,15 +1360,25 @@ async function settleProducerTurnInner(
   };
   const cash = claimedCash ?? cashWithLedger(prepared, record.digest);
   clock.lap("settlePrepMs");
-  let settled: Awaited<ReturnType<typeof settleTransition>>;
+  let settled: { status: "applied" | "replayed" | "partial" | "rejected"; error?: string };
   try {
-    settled = await settleTransition(db, cash, {
-      onCreditsAcknowledged: () => {
-        // Swallow here so early rejections surface via Promise.allSettled below.
-        void startSectorsPublish().catch(() => {});
-        void startPayablesPublish().catch(() => {});
-      },
+    const txOutcome = await trySettleProducerCashTx(db, cash, {
+      checkExistingFirst: !claimedPayload,
     });
+    if (txOutcome.kind === "fallback") {
+      settled = await settleTransition(db, cash, {
+        onCreditsAcknowledged: () => {
+          // Swallow here so early rejections surface via Promise.allSettled below.
+          void startSectorsPublish(activeSectorLaneCap).catch(() => {});
+          void startPayablesPublish().catch(() => {});
+        },
+      });
+    } else {
+      settled = {
+        status: txOutcome.kind,
+        ...(txOutcome.kind === "rejected" ? { error: txOutcome.error } : {}),
+      };
+    }
   } catch (error) {
     if (sectorsPublished || payablesPublished)
       await Promise.allSettled([sectorsPublished, payablesPublished]);
@@ -1376,16 +1391,21 @@ async function settleProducerTurnInner(
     throw new Error(settled.error ?? "Producer cash settlement is incomplete");
   }
   const ensurePayablesPublished = startPayablesPublish();
-  const ensureSectorsPublished = startSectorsPublish();
-  const idle = frozen.sectorTailFields?.idleSectorPublication;
+  const ensureSectorsPublished = startSectorsPublish(activeSectorLaneCap);
   const published = await Promise.allSettled([
     ensurePayablesPublished,
     ensureSectorsPublished,
-    idle?.sectorIds
-      ? publishIdleProducerSectors(db, frozen.worldEpoch, turn, {
-          ids: idle.sectorIds.split(","),
-          openingTurn: idle.openingTurn,
-        })
+    idle && idleIds.length > 0
+      ? publishIdleProducerSectors(
+          db,
+          frozen.worldEpoch,
+          turn,
+          {
+            ids: idleIds,
+            openingTurn: idle.openingTurn,
+          },
+          idleSectorLaneCap
+        )
       : undefined,
   ]);
   for (const write of published) if (write.status === "rejected") throw write.reason;

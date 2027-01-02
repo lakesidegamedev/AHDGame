@@ -228,8 +228,8 @@ export interface DiplomacyHubSnapshot {
     organizationId: string;
     countryId: string;
     stage: string;
-    strikes: number;
-    reasons: string[];
+    reason: string;
+    untilTurn: number;
   }>;
   countryIds: CountryId[];
 }
@@ -496,8 +496,8 @@ export async function loadDiplomacyHub(db: Db): Promise<DiplomacyHubSnapshot> {
       .toArray(),
     orgSummitsCollection<OrgSummitDoc>(db).find({}).sort({ createdAt: -1 }).limit(20).toArray(),
     orgComplianceCollection<OrgComplianceDoc>(db)
-      .find({ stage: { $ne: "compliant" } })
-      .sort({ strikes: -1 })
+      .find({})
+      .sort({ untilTurn: -1 })
       .limit(40)
       .toArray(),
   ]);
@@ -747,8 +747,8 @@ export async function loadDiplomacyHub(db: Db): Promise<DiplomacyHubSnapshot> {
       organizationId: c.organizationId,
       countryId: c.countryId,
       stage: c.stage,
-      strikes: c.strikes,
-      reasons: c.reasons,
+      reason: c.reason,
+      untilTurn: c.untilTurn,
     })),
     countryIds,
   };

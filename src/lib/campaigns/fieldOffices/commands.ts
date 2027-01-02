@@ -163,7 +163,6 @@ async function openFieldOfficeInTransaction(params: {
         actions: -cost.actions,
         totalFundsSpent: openLocal,
         totalActionsSpent: cost.actions,
-        spendThisTurn: openLocal,
         fieldOfficeCount: 1,
       },
       $set: { updatedAt: new Date() },
@@ -210,7 +209,6 @@ async function openFieldOfficeInTransaction(params: {
           actions: cost.actions,
           totalFundsSpent: -openLocal,
           totalActionsSpent: -cost.actions,
-          spendThisTurn: -openLocal,
           fieldOfficeCount: -1,
         },
       }

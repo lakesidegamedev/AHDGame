@@ -27,12 +27,16 @@ import {
   getCountryHistoryCollection,
 } from "@/lib/db/collections";
 import {
-  getMembers,
   loadOrganizationDef,
   loadOrganizationDefsById,
   recordOrgHistoryEvent,
 } from "@/lib/internationalOrganizations/service";
-import { playerVotingMembers } from "@/lib/internationalOrganizations/orgMembership";
+import {
+  playerVotingMembers,
+  suspendedMembers,
+} from "@/lib/internationalOrganizations/orgMembership";
+import type { OrgComplianceDoc } from "@/lib/db/types/orgEnhancements";
+import { orgComplianceCollection } from "@/lib/db/repositories/orgCompliance";
 import { fillSilentBallots } from "@/lib/internationalOrganizations/closeTimeBallots";
 import {
   chargeOrganizationTribute,
@@ -44,6 +48,7 @@ import {
   GDP_MILLIONS_TO_USD,
   INTERNATIONAL_ORGANIZATIONS,
   INTERNATIONAL_ORGANIZATION_ORDER,
+  MEMBER_SUSPENSION_TURNS,
   SANCTIONS_DURATION_TURNS,
   UN_SECURITY_COUNCIL_P5,
 } from "@/lib/constants/internationalOrganizations";
@@ -57,7 +62,6 @@ import {
   ballotIsPlayerOnly,
   ballotPasses,
   resolutionPasses,
-  type OrgBallotKind,
 } from "@/lib/internationalOrganizations/resolutionRules";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
 import {
@@ -92,12 +96,8 @@ import {
   admitMember,
   resolveJoinApplication,
 } from "@/lib/internationalOrganizations/joinApplication";
-import { nppGovernedMembers } from "@/lib/internationalOrganizations/ballotRoll";
 import { castAutonomousOrgVotes } from "@/lib/nppAutonomy/autonomousOrgVoting";
-import {
-  backgroundMembersOf,
-  castBackgroundOrgVotes,
-} from "@/lib/internationalOrganizations/backgroundOrgVoting";
+import { castBackgroundOrgVotes } from "@/lib/internationalOrganizations/backgroundOrgVoting";
 import { backgroundVotesOn } from "@/lib/internationalOrganizations/rules/backgroundOrgVote";
 import { loadCountryTiers, type CountryTierSnapshot } from "@/lib/country/countryTier";
 import { reconcileAutonomousWarEntryBills } from "@/lib/internationalOrganizations/reconcileAutonomousWarEntry";
@@ -113,104 +113,17 @@ import {
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { organizationMembershipsCollection } from "@/lib/db/repositories/organizationMemberships";
 import { withSettlementReadSnapshot } from "@/lib/banking/settlementReadSnapshot";
+import {
+  ballotVotingMembers,
+  getMembersCached,
+  invalidateMembershipsOrg,
+  legislatingMembers,
+  loadMembershipsSnapshot,
+  type AccessTable,
+  type MembershipSnapshot,
+} from "./internationalOrganizationsRolls";
 import { KeyedQueue, runInLanes } from "./settlementLanes";
 import type { Document } from "mongodb";
-
-type MembershipRow = { organizationId: string; countryId: OrgMemberId };
-type MembershipSnapshot = {
-  rows: MembershipRow[];
-  byOrg: Map<string, OrgMemberId[]>;
-  dirtyOrgs: Set<string>;
-  hasRows: boolean;
-  dirty: boolean;
-};
-
-async function loadMembershipsSnapshot(db: Db): Promise<MembershipSnapshot> {
-  const col = await getOrganizationMembershipsCollection(db);
-  const rows = (await col
-    .find({}, { projection: { _id: 0, countryId: 1, organizationId: 1 } })
-    .toArray()) as MembershipRow[];
-  const byOrg = new Map<string, OrgMemberId[]>();
-  for (const row of rows) {
-    const list = byOrg.get(row.organizationId) ?? [];
-    list.push(row.countryId);
-    byOrg.set(row.organizationId, list);
-  }
-  return { rows, byOrg, dirtyOrgs: new Set(), hasRows: rows.length > 0, dirty: false };
-}
-
-async function getMembersCached(
-  db: Db,
-  organizationId: string,
-  memberships?: MembershipSnapshot
-): Promise<OrgMemberId[]> {
-  if (!memberships?.hasRows) return getMembers(db, organizationId);
-  if (memberships.byOrg.has(organizationId)) return memberships.byOrg.get(organizationId)!;
-  if (!memberships.dirtyOrgs.has(organizationId)) return [];
-  const members = await getMembers(db, organizationId);
-  memberships.byOrg.set(organizationId, members);
-  memberships.dirtyOrgs.delete(organizationId);
-  return members;
-}
-
-function invalidateMembershipsOrg(memberships: MembershipSnapshot | undefined, orgId: string) {
-  if (!memberships) return;
-  memberships.dirty = true;
-  memberships.dirtyOrgs.add(orgId);
-  memberships.byOrg.delete(orgId);
-}
-
-type AccessTable = Awaited<ReturnType<typeof getAllCountryAccess>>;
-
-async function ballotVotingMembers(
-  db: Db,
-  organizationId: string,
-  kind: OrgBallotKind,
-  tiers?: CountryTierSnapshot,
-  memberships?: MembershipSnapshot,
-  access?: AccessTable
-): Promise<CountryId[]> {
-  const [members, table] = await Promise.all([
-    getMembersCached(db, organizationId, memberships),
-    access ? Promise.resolve(access) : getAllCountryAccess(db),
-  ]);
-  const players = playerVotingMembers(members, table);
-  if (ballotIsPlayerOnly(kind)) return players;
-  const legislating = await legislatingMembers(
-    db,
-    organizationId,
-    players,
-    memberships,
-    table,
-    members
-  );
-  if (!tiers || tiers.backgroundIds.length === 0 || !backgroundVotesOn(kind)) return legislating;
-  return Array.from(new Set([...legislating, ...backgroundMembersOf(members, tiers)]));
-}
-
-async function legislatingMembers(
-  db: Db,
-  organizationId: string,
-  players?: CountryId[],
-  memberships?: MembershipSnapshot,
-  access?: AccessTable,
-  preloadedMembers?: OrgMemberId[]
-): Promise<CountryId[]> {
-  const loadMembers = () =>
-    preloadedMembers
-      ? Promise.resolve(preloadedMembers)
-      : getMembersCached(db, organizationId, memberships);
-  const [enabled, governed] = await Promise.all([
-    players
-      ? Promise.resolve(players)
-      : Promise.all([
-          loadMembers(),
-          access ? Promise.resolve(access) : getAllCountryAccess(db),
-        ]).then(([m, t]) => playerVotingMembers(m, t)),
-    nppGovernedMembers(db, loadMembers),
-  ]);
-  return Array.from(new Set([...enabled, ...governed]));
-}
 
 /**
  * International-organizations turn phase.
@@ -227,7 +140,8 @@ async function legislatingMembers(
  */
 export async function processInternationalOrganizationsTurn(
   db: Db,
-  currentTurn: number
+  currentTurn: number,
+  options?: { beforeGovernmentReads?: Promise<void> }
 ): Promise<{
   organizationsFounded: number;
   proposalsResolved: number;
@@ -243,10 +157,16 @@ export async function processInternationalOrganizationsTurn(
   backgroundVotesCast: number;
   closeTimeBallotsCast?: number;
 }> {
-  return withSettlementReadSnapshot(() => processOrganizations(db, currentTurn));
+  return withSettlementReadSnapshot(() =>
+    processOrganizations(db, currentTurn, options?.beforeGovernmentReads)
+  );
 }
 
-async function processOrganizations(db: Db, currentTurn: number) {
+async function processOrganizations(
+  db: Db,
+  currentTurn: number,
+  beforeGovernmentReads?: Promise<void>
+) {
   const openingWork = [
     reconcileIntegrationLadder(db, currentTurn)
       .then(() => reconcileEuropeanTreatyLive(db, currentTurn))
@@ -304,11 +224,19 @@ async function processOrganizations(db: Db, currentTurn: number) {
     cashContext,
     tiers,
     memberships,
-    access
+    access,
+    beforeGovernmentReads
   );
   await reconcileAutonomousWarEntryBills(db);
   const resolutions = [
-    resolveExpiredLeadershipElections(db, currentTurn, tiers, memberships, access),
+    resolveExpiredLeadershipElections(
+      db,
+      currentTurn,
+      tiers,
+      memberships,
+      access,
+      beforeGovernmentReads
+    ),
     expireActiveLegislation(db, currentTurn),
   ] as const;
   const [electionsResolved, expiries] = await Promise.all(resolutions).catch(
@@ -948,6 +876,7 @@ async function expireActiveLegislation(db: Db, currentTurn: number) {
         { type: "directive", directiveExpiresOnTurn: due },
         { type: "joint_statement", jointStatementExpiresOnTurn: due },
         { type: "fund_agency", agencyExpiresOnTurn: due },
+        { type: "suspend_member", suspensionExpiresOnTurn: due },
       ],
     })
     .toArray();
@@ -956,6 +885,14 @@ async function expireActiveLegislation(db: Db, currentTurn: number) {
     await tradeEmbargoesCollection(db).deleteMany({
       origin: "organization",
       sourceResolutionId: { $in: sanctions.map((resolution) => resolution._id) },
+    });
+  }
+  const suspensions = expired.filter((resolution) => resolution.type === "suspend_member");
+  if (suspensions.length) {
+    await orgComplianceCollection<OrgComplianceDoc>(db).deleteMany({
+      _id: {
+        $in: suspensions.map((item) => `${item.organizationId}:${item.suspendedCountryId}`),
+      },
     });
   }
   if (expired.length) {
@@ -1011,8 +948,9 @@ async function resolveExpiredMembershipProposals(
 
           const members = await getMembersCached(db, proposal.organizationId, memberships);
           access ??= await getAllCountryAccess(db);
+          const suspended = await suspendedMembers(db, proposal.organizationId);
           const voters = playerVotingMembers(members, access).filter(
-            (id) => id !== proposingCountryId
+            (id) => id !== proposingCountryId && !suspended.has(id)
           );
 
           await fillSilentBallots(
@@ -1126,7 +1064,8 @@ async function resolveExpiredOrganizationLegislation(
   cashContext: OrganizationCashContext | null,
   tiers?: CountryTierSnapshot,
   memberships?: MembershipSnapshot,
-  access?: AccessTable
+  access?: AccessTable,
+  beforeGovernmentReads?: Promise<void>
 ): Promise<number> {
   const col = await getOrganizationLegislationCollection(db);
   const expired = await col
@@ -1147,14 +1086,8 @@ async function resolveExpiredOrganizationLegislation(
       const resolveItem = async (db: Db, item: OrganizationLegislation): Promise<void> => {
         const col = await getOrganizationLegislationCollection(db);
         const parties = (item.parties as OrgMemberId[] | undefined) ?? [];
-        // The roll is kind-aware. A declaration or join-conflict resolution is
-        // player-enabled members only: it asks a member to consent to a war it is
-        // not otherwise in, and silence under unanimity would veto it. Everything else here seats the
-        // modelled NPP bloc too - majority resolutions, where a silence costs a yes
-        // rather than vetoing, and FTAs, which are unanimous but voted only by their
-        // own named parties, each ratifying an agreement it is itself signing.
-        // Either way the agreement still *binds* every party once ratified, so only
-        // the ballot is narrowed here, not the effect below.
+        // War/join-conflict votes seat player-enabled members only (silence would veto);
+        // other resolutions also seat the modelled NPP bloc. Only the ballot is narrowed.
         const rosterKind = ballotIsPlayerOnly(item.type)
           ? "player"
           : backgroundVotesOn(item.type)
@@ -1169,7 +1102,8 @@ async function resolveExpiredOrganizationLegislation(
             item.type,
             tiers,
             memberships,
-            access
+            access,
+            beforeGovernmentReads
           );
           ballotRosters.set(rosterKey, members);
         }
@@ -1211,6 +1145,8 @@ async function resolveExpiredOrganizationLegislation(
               : undefined;
           const agencyExpiresOnTurn =
             item.type === "fund_agency" ? currentTurn + AGENCY_FUNDING_DURATION_TURNS : undefined;
+          const suspensionExpiresOnTurn =
+            item.type === "suspend_member" ? currentTurn + MEMBER_SUSPENSION_TURNS : undefined;
           const activation = {
             status: "active" as const,
             enactedAt: now,
@@ -1219,6 +1155,7 @@ async function resolveExpiredOrganizationLegislation(
             ...(directiveExpiresOnTurn !== undefined ? { directiveExpiresOnTurn } : {}),
             ...(jointStatementExpiresOnTurn !== undefined ? { jointStatementExpiresOnTurn } : {}),
             ...(agencyExpiresOnTurn !== undefined ? { agencyExpiresOnTurn } : {}),
+            ...(suspensionExpiresOnTurn !== undefined ? { suspensionExpiresOnTurn } : {}),
           };
           // War declarations retain their resumable fan-out; other effects commit with activation.
           if (item.type !== "declare_war") {
@@ -1234,7 +1171,15 @@ async function resolveExpiredOrganizationLegislation(
           ).filter((m): m is CountryId => m in COUNTRY_CONFIGS);
           const legislating =
             item.type === "join_conflict"
-              ? await legislatingMembers(db, item.organizationId, undefined, memberships, access)
+              ? await legislatingMembers(
+                  db,
+                  item.organizationId,
+                  undefined,
+                  memberships,
+                  access,
+                  undefined,
+                  beforeGovernmentReads
+                )
               : members;
           const warPlanningContext =
             item.type === "declare_war"
@@ -1252,7 +1197,8 @@ async function resolveExpiredOrganizationLegislation(
             legislating,
             foundingContext,
             cashContext,
-            warPlanningContext
+            warPlanningContext,
+            beforeGovernmentReads
           );
           if (item.type === "declare_war") {
             await col.updateOne(
@@ -1354,7 +1300,8 @@ async function resolveExpiredLeadershipElections(
   currentTurn: number,
   tiers?: CountryTierSnapshot,
   memberships?: MembershipSnapshot,
-  access?: AccessTable
+  access?: AccessTable,
+  beforeGovernmentReads?: Promise<void>
 ): Promise<number> {
   const electionsCol = await getOrganizationLeadershipElectionsCollection(db);
   const leadershipCol = await getOrganizationLeadershipCollection(db);
@@ -1388,7 +1335,8 @@ async function resolveExpiredLeadershipElections(
             "leadership_election",
             tiers,
             memberships,
-            access
+            access,
+            beforeGovernmentReads
           );
           membersByOrganization.set(election.organizationId, members);
         }

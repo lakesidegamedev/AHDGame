@@ -27,6 +27,8 @@ const stubDb = (preset = "2019-default") =>
         preset,
         nppForeignPolicyMode: "shadow",
       }),
+      // No member of any organisation is suspended.
+      find: () => ({ toArray: async () => [] }),
     }),
   }) as unknown as Db;
 

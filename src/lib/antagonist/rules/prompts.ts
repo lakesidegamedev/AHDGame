@@ -70,7 +70,7 @@ export const ANTAGONIST_ACTION_SCHEMA_SPEC: Readonly<Record<AntagonistActionKind
     propose_org_amendment:
       'organizationId (string), parentBallotId (string), changeKind ("narrow_scope"|"adjust_duration"|"soften_to_talks"|"increase_enforcement"), summary (string <=400 chars)',
     org_enforcement_action:
-      'organizationId (string), kind ("peacekeeping_mission"|"arms_embargo"|"financial_sanctions"|"ceasefire_demand"|"joint_exercise"|"suspend_member"|"expel_member"), title (string <=140 chars), rationale (string <=600 chars), optional targetCountryId, optional conflictId, optional durationTurns (6..240)',
+      'organizationId (string), kind ("peacekeeping_mission"|"arms_embargo"|"financial_sanctions"|"ceasefire_demand"|"joint_exercise"|"suspend_member"; embargoes, sanctions and suspensions go to a member vote), title (string <=140 chars), rationale (string <=600 chars), optional targetCountryId, optional conflictId, optional durationTurns (6..240)',
     host_org_summit:
       'organizationId (string), theme ("security"|"trade"|"climate_ai"|"emergency_crisis"), title (string <=140 chars), communique (string <=1200 chars), attendees (array of country codes)',
     nationalize_foreign_asset:

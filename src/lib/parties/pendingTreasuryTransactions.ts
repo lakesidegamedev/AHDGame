@@ -250,7 +250,7 @@ export function isPendingTransactionComplete(
       return !!(row.treasurerApproval || row.leadershipApproval);
     return !!row.treasurerApproval && !!row.leadershipApproval;
   }
-  if (row.type === "transfer" || !row.proposedBy) return false;
+  if (row.type === "transfer" || row.type === "pac" || !row.proposedBy) return false;
   return fundsApprovalsComplete({
     type: row.type,
     mode: row.approvalModeAtPropose ?? "double",
@@ -344,7 +344,7 @@ export interface CreatePendingTransactionInput {
    * row). "request" flows through in BOTH modes — `mode` controls the
    * approval-completion check.
    */
-  type: "send" | "transfer" | "request";
+  type: "send" | "transfer" | "request" | "pac";
   /**
    * Party's `transactionApprovalMode` at the moment of propose. Stored
    * on the row so a mid-flight mode toggle doesn't change the rules
@@ -356,6 +356,8 @@ export interface CreatePendingTransactionInput {
   targetCharacterId?: ObjectId;
   /** Required when type === "transfer". Uppercased state ID. */
   targetStateId?: string;
+  /** Required when type === "pac". */
+  targetGroupId?: ObjectId;
   note?: string;
 }
 
@@ -405,7 +407,7 @@ async function createPendingTransactionInDb(
   //   - send/transfer (always double mode): need Treasurer + (Chair OR VC)
   //   - request: need ≥ 1 officer (single mode) or full set (double mode)
   const eligibility =
-    input.type === "transfer"
+    input.type === "transfer" || input.type === "pac"
       ? canProposePendingTransaction(input.party)
       : canUseFundsPolicy(input.party, mode, input.type, input.proposerCharacterId, method);
   if (!eligibility.ok) {
@@ -442,6 +444,7 @@ async function createPendingTransactionInDb(
       targetCharacterId: input.targetCharacterId,
     }),
     ...(input.targetStateId !== undefined && { targetStateId: input.targetStateId }),
+    ...(input.targetGroupId !== undefined && { targetGroupId: input.targetGroupId }),
     ...(input.note !== undefined && { note: input.note }),
     proposedBy: input.proposerCharacterId,
     proposedAtTurn: currentTurn,

@@ -106,6 +106,43 @@ describe("legislated corporate operating limits", () => {
     expect(isOperatingCapacityRestricted(freshSnapshot)).toBe(false);
   });
 
+  it("halves plants on both sides of full sanctions after one game day, and never home plants", async () => {
+    const memory = createInMemoryDb();
+    const db = memory as unknown as Db;
+    memory.seed("tradeEmbargoes", [
+      {
+        _id: new ObjectId(),
+        sourceCountry: "US",
+        targetCountry: "UK",
+        commodity: "all",
+        direction: "both",
+        mode: "block",
+        createdTurn: 10,
+      },
+    ]);
+    expect(await loadCorporateOperatingLimits(db, 33)).toEqual([]);
+    const limits = await loadCorporateOperatingLimits(db, 34);
+    expect(limits).toHaveLength(2);
+
+    const abroad = site();
+    const home = site({ stateId: "london" });
+    const neutral = site({ corporationId: buyer });
+    applyCorporateOperatingLimits(
+      [abroad, home, neutral],
+      [
+        { _id: company, countryId: "UK" },
+        { _id: buyer, countryId: "JP" },
+      ] as Corporation[],
+      new Map([
+        ["ca", "US"],
+        ["london", "UK"],
+      ]),
+      limits,
+      34
+    );
+    expect([abroad, home, neutral].map(activeCapacityFraction)).toEqual([0.5, 1, 1]);
+  });
+
   it("requires a foreign company with an existing site in the jurisdiction and industry", async () => {
     const memory = createInMemoryDb();
     const db = memory as unknown as Db;

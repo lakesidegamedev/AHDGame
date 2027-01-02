@@ -318,7 +318,13 @@ export default function CeoBudgetPanel({
   const rdFundedProject = rdProjects.find((project) => project.stage === "development");
   const rdDevelopmentAnchor = productDevelopmentDailyAnchor(anchor(daily.rd), rdProjects);
   const rdGenericAnchor = Math.max(0, anchor(daily.rd) - rdDevelopmentAnchor);
-  const rdNet = calcRdGrowth(rdGenericAnchor, currentRd) - currentRd * RD_DECAY_RATE;
+  const researchClimate = corporation.researchClimateFactor ?? 1;
+  const researchClimateNote =
+    researchClimate > 1
+      ? `. Home country science makes this budget count ${Math.round((researchClimate - 1) * 100)}% more`
+      : "";
+  const rdNet =
+    calcRdGrowth(rdGenericAnchor * researchClimate, currentRd) - currentRd * RD_DECAY_RATE;
   const rdDevelopmentShare =
     daily.rd > 0 && anchor(daily.rd) > 0 ? rdDevelopmentAnchor / anchor(daily.rd) : 0;
   const rdFundsProduct = rdFundedProject != null && rdDevelopmentShare > 0;
@@ -663,7 +669,7 @@ export default function CeoBudgetPanel({
                 </span>
               </span>
             ) : daily.rd > 0 ? (
-              `${rdNet >= 0 ? "+" : ""}${rdNet.toFixed(2)}/turn (now ${Math.round(currentRd)}). Innovation ${innovationPct.toFixed(0)}% every ${RD_INNOVATION_INTERVAL} turns; diminishing above ${RD_DIMINISHING_THRESHOLD}`
+              `${rdNet >= 0 ? "+" : ""}${rdNet.toFixed(2)}/turn (now ${Math.round(currentRd)}). Innovation ${innovationPct.toFixed(0)}% every ${RD_INNOVATION_INTERVAL} turns; diminishing above ${RD_DIMINISHING_THRESHOLD}${researchClimateNote}`
             ) : currentRd > 0 ? (
               <span className="text-warning">
                 Decaying {(currentRd * RD_DECAY_RATE).toFixed(2)}/turn
