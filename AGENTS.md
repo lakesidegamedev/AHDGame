@@ -86,6 +86,7 @@ overlong blocks or narrative lines; after cleanups run
 
 ```bash
 npm ci                 # install
+npm run check:changed  # every architecture rule, plus types, lint and format of what you changed
 npm run lint           # eslint
 npm run format:check   # prettier
 npm run typecheck      # tsc --noEmit
@@ -97,8 +98,12 @@ npm run build          # Next build + postbuild quality publishing
 
 ## The CI gate
 
-A pull request must pass, and you should reproduce these locally before opening
-one:
+Before every push run `npm run check:changed`. It takes about a minute and the
+pre-push hook runs it for you. Do not run the whole type check, test suite or
+build by habit: CI does that. Run them only when a change is so wide that the
+short check says it left something out, and then once.
+
+A pull request must pass:
 
 1. **`verify`**: aggregates the CI jobs (lint with architecture audit, format, typecheck, sharded tests, Next build, federation transactions). This is the required gate.
 2. **`verify:build`**: the Next build run by CI. `npm run build` also runs postbuild quality publishing.
