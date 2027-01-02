@@ -1,3 +1,5 @@
+import { NextResponse } from "next/server";
+
 // Collection-spy route fixtures isolate admission and session transport.
 vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
   withAtomicEconomicCommand: (db: unknown, work: (db: unknown) => unknown) => work(db),
@@ -334,7 +336,7 @@ describe("parent-initiated abandon (suggestion 526)", () => {
     // Every case below is viewed by someone who is not the subsidiary's own
     // CEO; each test decides whether the viewer directs the parent.
     vi.mocked(requireCeo).mockReturnValue(
-      Response.json({ error: "Only the CEO can perform this action" }, { status: 403 })
+      NextResponse.json({ error: "Only the CEO can perform this action" }, { status: 403 })
     );
     vi.mocked(requireCeoOrDirectingParent).mockResolvedValue({ ok: false } as never);
     db.collectionMocks.corporateSectors.findOne.mockResolvedValue(null);
