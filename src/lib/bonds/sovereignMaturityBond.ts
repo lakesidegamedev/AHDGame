@@ -15,7 +15,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { PartialTxEntry } from "@/lib/turn/bondTurnLedger";
 import {
   addBankMaturityClaims,
-  ensureClaimEscrowSlot,
+  ensureClaimEscrowSlots,
   maturityPassEscrowFunding,
   settleBankSovereignClaims,
 } from "@/lib/banking/bankSovereignClaims";
@@ -500,7 +500,7 @@ async function fundBankMaturityClaims(
     });
     if (open > 0) return null;
   }
-  for (const claim of unfunded) await ensureClaimEscrowSlot(db, claim);
+  await ensureClaimEscrowSlots(db, unfunded);
 
   const needLocal = unfunded.reduce((sum, claim) => sum + claim.amountLocal, 0);
   let cash: number;

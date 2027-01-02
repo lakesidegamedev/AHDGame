@@ -737,6 +737,19 @@ export async function ensureClaimEscrowSlot(db: Db, claim: BankSovereignClaim): 
   await corporationsCollection<CorporationCharterState>(db).updateOne(filter, update);
 }
 
+/** Write zero escrow slots for a batch of claims in one unordered bulkWrite. */
+export async function ensureClaimEscrowSlots(
+  db: Db,
+  claims: readonly BankSovereignClaim[]
+): Promise<void> {
+  if (claims.length === 0) return;
+  if (claims.length === 1) return ensureClaimEscrowSlot(db, claims[0]!);
+  const ops: AnyBulkWriteOperation<CorporationCharterState>[] = claims.map((claim) => ({
+    updateOne: escrowSlotWrite(claim),
+  }));
+  await corporationsCollection<CorporationCharterState>(db).bulkWrite(ops, { ordered: false });
+}
+
 /**
  * Key for funding a matured bond's bank claim inside the bond's own maturity
  * pass. Distinct from the claim book sweep's `funding:<turn>` key, which an
